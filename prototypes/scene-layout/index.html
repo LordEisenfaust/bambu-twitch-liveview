@@ -1,0 +1,299 @@
+<!doctype html>
+<!--
+  PROTOTYPE — throwaway. Answers: "What should the Scene look like?"
+  Four structurally different Scene layouts at 1920x1080, switchable via ?variant=A..D.
+  Also switch Print Job state (?state=) and Design Page availability (?design=) to see every case.
+  Open this file in a browser. Keys: ← → variant, S state, D design.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scene Layout Prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<style>
+  :root {
+    --bg: #0b0d12; --panel: rgba(18, 21, 30, .86); --panel-solid: #141824; --line: rgba(255,255,255,.08);
+    --text: #f2f4f8; --muted: #9aa3b5; --accent: #22c55e; --accent2: #38bdf8; --warn: #f59e0b; --bad: #ef4444;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #050608; color: var(--text); font-family: Inter, system-ui, sans-serif; overflow: hidden; }
+  #viewport { position: fixed; inset: 0; display: grid; place-items: center; }
+  #stage { width: 1920px; height: 1080px; position: relative; overflow: hidden; background: var(--bg); transform-origin: center; flex: none; }
+  .mono { font-family: "JetBrains Mono", monospace; }
+
+  /* fake camera */
+  .cam { position: absolute; overflow: hidden; background: #111; }
+  .cam svg { width: 100%; height: 100%; display: block; }
+  .live { position: absolute; top: 18px; left: 18px; background: rgba(0,0,0,.55); padding: 6px 12px; border-radius: 6px; font-size: 18px; font-weight: 700; letter-spacing: .08em; display: flex; gap: 8px; align-items: center; }
+  .live i { width: 10px; height: 10px; border-radius: 50%; background: var(--bad); display: inline-block; }
+
+  /* shared bits */
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; backdrop-filter: blur(8px); }
+  .label { color: var(--muted); font-size: 18px; text-transform: uppercase; letter-spacing: .12em; font-weight: 600; }
+  .bar { height: 18px; background: rgba(255,255,255,.08); border-radius: 99px; overflow: hidden; }
+  .bar > div { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent2)); border-radius: 99px; }
+  .qr { background: #fff; border-radius: 12px; padding: 10px; display: grid; place-items: center; }
+  .qr svg { display: block; width: 100%; height: 100%; }
+  .state-pill { display: inline-flex; align-items: center; gap: 10px; padding: 6px 16px; border-radius: 99px; font-weight: 800; font-size: 20px; letter-spacing: .08em; }
+  .s-RUNNING { background: rgba(34,197,94,.18); color: var(--accent); }
+  .s-PAUSE { background: rgba(245,158,11,.18); color: var(--warn); }
+  .s-FAILED { background: rgba(239,68,68,.2); color: var(--bad); }
+  .s-FINISH { background: rgba(56,189,248,.18); color: var(--accent2); }
+  .s-IDLE { background: rgba(255,255,255,.1); color: var(--muted); }
+  .slide { position: absolute; inset: 0; opacity: 0; transition: opacity .8s; }
+  .slide.on { opacity: 1; }
+  .slide img, .slide .img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .dots { display: flex; gap: 8px; }
+  .dots b { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,.25); }
+  .dots b.on { background: var(--text); }
+  .big-card { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; background: rgba(5,6,8,.72); }
+  .big-card h1 { font-size: 96px; font-weight: 800; }
+  .big-card p { font-size: 32px; color: var(--muted); margin-top: 12px; }
+
+  /* switcher (not part of the design) */
+  #switcher { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 99; display: flex; gap: 6px; align-items: center;
+    background: #fff; color: #111; border-radius: 99px; padding: 6px; box-shadow: 0 6px 30px rgba(0,0,0,.5); font: 600 14px Inter, sans-serif; max-width: calc(100vw - 32px); flex-wrap: wrap; justify-content: center; }
+  #switcher button { border: 0; background: #eef0f4; color: #111; border-radius: 99px; padding: 8px 12px; font: inherit; cursor: pointer; }
+  #switcher button:hover { background: #dfe3ea; }
+  #switcher .name { padding: 0 10px; min-width: 210px; text-align: center; }
+  #switcher .sep { width: 1px; height: 22px; background: #ccd; margin: 0 4px; }
+</style>
+</head>
+<body>
+<div id="viewport"><div id="stage"></div></div>
+<div id="switcher"></div>
+
+<script>
+// ---------- fake data (in memory, read-only) ----------
+const DESIGN = {
+  site: "MakerWorld",
+  url: "https://makerworld.com/en/models/123456",
+  short: "makerworld.com/en/models/123456",
+  title: "Articulated Crystal Dragon",
+  designer: "@lumenforge",
+  likes: "12.4k", downloads: "48.1k", makes: "2.3k",
+  images: [["#7c3aed", "#22d3ee"], ["#f97316", "#facc15"], ["#10b981", "#3b82f6"]],
+};
+const JOB_RUNNING = { name: "crystal_dragon_plate_1", printer: "X1C", percent: 63, layer: 142, layers: 225, remaining: "1h 24m", eta: "21:48", nozzle: "220°", bed: "55°", chamber: "38°" };
+let JOB = JOB_RUNNING;
+
+const VARIANTS = {
+  A: { name: "Sidebar", render: sidebar },
+  B: { name: "Broadcast lower third", render: broadcast },
+  C: { name: "Design showcase", render: showcase },
+  D: { name: "Minimal HUD", render: hud },
+};
+const STATES = ["RUNNING", "PAUSE", "FAILED", "FINISH", "IDLE"];
+const DESIGNS = { full: "Design Page fetched", link: "Link only (fetch failed / generic)", none: "No Design Page pasted" };
+
+const params = new URLSearchParams(location.search);
+let variant = VARIANTS[params.get("variant")] ? params.get("variant") : "A";
+let state = STATES.includes(params.get("state")) ? params.get("state") : "RUNNING";
+let design = DESIGNS[params.get("design")] ? params.get("design") : "full";
+
+// ---------- shared pieces ----------
+function camera() {
+  const h = 330 - Math.round(JOB.percent * 1.6);
+  return `<svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+    <defs>
+      <radialGradient id="glow" cx="50%" cy="30%" r="70%"><stop offset="0" stop-color="#3a3f4a"/><stop offset="1" stop-color="#0d0f13"/></radialGradient>
+      <linearGradient id="obj" x1="0" x2="1"><stop offset="0" stop-color="#8b5cf6"/><stop offset="1" stop-color="#22d3ee"/></linearGradient>
+    </defs>
+    <rect width="1600" height="900" fill="url(#glow)"/>
+    <polygon points="250,720 1350,720 1550,900 50,900" fill="#1c1f26" stroke="#2c313b" stroke-width="4"/>
+    <g stroke="#262a33" stroke-width="2">${Array.from({length: 12}, (_, i) => `<line x1="${250 + i * 100}" y1="720" x2="${50 + i * 136}" y2="900"/>`).join("")}</g>
+    <path d="M620 720 L980 720 L940 ${400 + (330 - h)} L660 ${400 + (330 - h)} Z" fill="url(#obj)" opacity=".9"/>
+    <rect x="0" y="${330 + (330 - h) - 60}" width="1600" height="26" fill="#2a2e37"/>
+    <rect x="720" y="${330 + (330 - h) - 120}" width="160" height="130" rx="10" fill="#3b404b" stroke="#555b68" stroke-width="3"/>
+    <rect x="785" y="${330 + (330 - h) + 10}" width="30" height="30" fill="#aab"/>
+    <text x="1560" y="870" text-anchor="end" fill="#555b68" font-family="JetBrains Mono" font-size="26">CAMERA PLACEHOLDER · X1C 1080p</text>
+  </svg><div class="live"><i></i>LIVE</div>`;
+}
+function qr(size) {
+  const q = qrcode(0, "M"); q.addData(DESIGN.url); q.make();
+  return `<div class="qr" style="width:${size}px;height:${size}px">${q.createSvgTag({ cellSize: 4, margin: 0, scalable: true })}</div>`;
+}
+function img(colors, label) {
+  return `<svg class="img" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="g${label}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${colors[0]}"/><stop offset="1" stop-color="${colors[1]}"/></linearGradient></defs>
+    <rect width="400" height="300" fill="url(#g${label})"/><path d="M110 230 L200 70 L290 230 Z" fill="rgba(255,255,255,.25)"/><circle cx="200" cy="160" r="40" fill="rgba(255,255,255,.3)"/></svg>`;
+}
+function platePreview() {
+  return `<svg class="img" viewBox="0 0 400 300"><rect width="400" height="300" fill="#1a1e28"/><rect x="60" y="40" width="280" height="220" rx="8" fill="#232835" stroke="#343a48"/>
+    <path d="M170 200 L200 110 L230 200 Z" fill="#6b7280"/><text x="200" y="285" text-anchor="middle" fill="#6b7280" font-family="Inter" font-size="16">plate preview (from printer)</text></svg>`;
+}
+function stateLabel() { return { RUNNING: "PRINTING", PAUSE: "PAUSED", FAILED: "FAILED", FINISH: "DONE!", IDLE: "IDLE" }[state]; }
+function pill() { return `<span class="state-pill s-${state}">● ${stateLabel()}</span>`; }
+function pct() { return state === "FINISH" ? 100 : state === "IDLE" ? 0 : JOB.percent; }
+function hasSlides() { return design === "full"; }
+function hasLink() { return design !== "none"; }
+function titleText() { return design === "full" ? DESIGN.title : JOB.name; }
+
+// Slides: the rotating Design Page content
+function slides(kind) {
+  if (!hasSlides()) return `<div class="slide on">${platePreview()}</div>`;
+  const s = DESIGN.images.map((c, i) => `<div class="slide">${img(c, i + 1)}</div>`);
+  s.push(`<div class="slide" style="display:grid;place-items:center;background:var(--panel-solid);text-align:center;padding:24px">
+    <div><div class="label">${DESIGN.site}</div><div style="font-size:${kind === "big" ? 64 : 34}px;font-weight:800;margin:12px 0">${DESIGN.title}</div>
+    <div style="font-size:${kind === "big" ? 32 : 22}px;color:var(--muted)">by ${DESIGN.designer}</div></div></div>`);
+  s.push(`<div class="slide" style="display:grid;place-items:center;background:var(--panel-solid)">
+    <div style="display:flex;gap:${kind === "big" ? 80 : 32}px;text-align:center">${[["♥", DESIGN.likes, "likes"], ["⬇", DESIGN.downloads, "downloads"], ["✓", DESIGN.makes, "makes"]]
+      .map(([i, v, l]) => `<div><div style="font-size:${kind === "big" ? 72 : 40}px;font-weight:800">${i} ${v}</div><div class="label">${l}</div></div>`).join("")}</div></div>`);
+  return s.join("");
+}
+function overlayCard() {
+  if (state === "FINISH") return `<div class="big-card"><div><h1>Done! 🎉</h1><p>${titleText()} finished</p></div></div>`;
+  if (state === "FAILED") return `<div class="big-card" style="background:rgba(60,8,8,.7)"><div><h1 style="color:var(--bad)">Print failed</h1><p>${titleText()}</p></div></div>`;
+  if (state === "PAUSE") return `<div class="big-card" style="background:rgba(30,20,0,.45)"><div><h1 style="color:var(--warn)">Paused</h1></div></div>`;
+  if (state === "IDLE") return `<div class="big-card" style="background:rgba(5,6,8,.55)"><div><h1>Printer idle</h1><p>Last finished: ${titleText()}</p></div></div>`;
+  return "";
+}
+
+// ---------- Variant A: Sidebar ----------
+function sidebar() {
+  return `
+  <div class="cam" style="left:0;top:0;width:1340px;height:1080px">${camera()}${overlayCard()}</div>
+  <div style="position:absolute;left:1340px;top:0;width:580px;height:1080px;padding:32px;display:flex;flex-direction:column;gap:24px;background:var(--panel-solid)">
+    <div class="card" style="padding:28px">
+      <div style="display:flex;justify-content:space-between;align-items:center">${pill()}<span class="mono" style="color:var(--muted);font-size:20px">${JOB.printer}</span></div>
+      <div style="font-size:96px;font-weight:800;margin:14px 0 10px" class="mono">${pct()}%</div>
+      <div class="bar"><div style="width:${pct()}%"></div></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:22px;font-size:24px">
+        <div><div class="label">Layer</div><span class="mono">${JOB.layer} / ${JOB.layers}</span></div>
+        <div><div class="label">Remaining</div><span class="mono">${JOB.remaining}</span></div>
+        <div><div class="label">Done at</div><span class="mono">${JOB.eta}</span></div>
+        <div><div class="label">Nozzle · Bed</div><span class="mono">${JOB.nozzle} · ${JOB.bed}</span></div>
+      </div>
+    </div>
+    <div class="card" style="flex:1;position:relative;overflow:hidden">${slides()}</div>
+    <div class="card" style="padding:20px;display:flex;gap:20px;align-items:center;min-height:${hasLink() ? 190 : 90}px">
+      ${hasLink() ? qr(150) : ""}
+      <div style="min-width:0"><div class="label">${hasLink() ? "Get this design" : "Now printing"}</div>
+      <div style="font-size:26px;font-weight:700;margin:6px 0">${titleText()}</div>
+      ${hasLink() ? `<div class="mono" style="font-size:18px;color:var(--accent2);word-break:break-all">${DESIGN.short}</div>` : ""}</div>
+    </div>
+  </div>`;
+}
+
+// ---------- Variant B: Broadcast lower third ----------
+function broadcast() {
+  return `
+  <div class="cam" style="inset:0">${camera()}${overlayCard()}</div>
+  ${hasSlides() ? `<div class="card" style="position:absolute;left:40px;bottom:200px;width:460px;height:345px;overflow:hidden">${slides()}
+    <div style="position:absolute;left:0;right:0;bottom:0;padding:14px 18px;background:linear-gradient(transparent,rgba(0,0,0,.8));font-weight:700;font-size:22px">${DESIGN.title} <span style="color:var(--muted);font-weight:400">by ${DESIGN.designer}</span></div></div>` : ""}
+  <div style="position:absolute;left:0;right:0;bottom:0;height:160px;background:linear-gradient(90deg,rgba(11,13,18,.96),rgba(11,13,18,.88));border-top:3px solid var(--accent);display:flex;align-items:center;gap:40px;padding:0 40px">
+    <div style="flex:none">${pill()}</div>
+    <div style="flex:1;min-width:0">
+      <div style="display:flex;justify-content:space-between;align-items:baseline">
+        <div style="font-size:38px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${titleText()}</div>
+        <div class="mono" style="font-size:44px;font-weight:700">${pct()}%</div>
+      </div>
+      <div class="bar" style="margin:12px 0"><div style="width:${pct()}%"></div></div>
+      <div class="mono" style="font-size:22px;color:var(--muted);display:flex;gap:36px">
+        <span>Layer ${JOB.layer}/${JOB.layers}</span><span>${JOB.remaining} left · done ${JOB.eta}</span><span>Nozzle ${JOB.nozzle}</span><span>Bed ${JOB.bed}</span></div>
+    </div>
+    ${hasLink() ? `<div style="flex:none;display:flex;align-items:center;gap:16px;margin-top:-90px">
+      <div class="mono" style="text-align:right;font-size:18px;color:var(--accent2);max-width:220px;word-break:break-all;margin-top:90px">${DESIGN.short}</div>${qr(220)}</div>` : ""}
+  </div>`;
+}
+
+// ---------- Variant C: Design showcase ----------
+function showcase() {
+  return `
+  <div style="position:absolute;left:0;top:0;width:820px;height:1080px;background:var(--panel-solid);display:flex;flex-direction:column">
+    <div style="position:relative;flex:1;overflow:hidden">${slides("big")}</div>
+    <div style="padding:32px 40px;display:flex;gap:28px;align-items:center;border-top:1px solid var(--line)">
+      ${hasLink() ? qr(200) : ""}
+      <div style="min-width:0"><div class="label">${hasSlides() ? DESIGN.site : hasLink() ? "Design Page" : "Now printing"}</div>
+        <div style="font-size:40px;font-weight:800;margin:8px 0">${titleText()}</div>
+        ${hasSlides() ? `<div style="font-size:24px;color:var(--muted)">by ${DESIGN.designer} · ♥ ${DESIGN.likes}</div>` : ""}
+        ${hasLink() ? `<div class="mono" style="font-size:20px;color:var(--accent2);margin-top:10px;word-break:break-all">${DESIGN.short}</div>` : ""}</div>
+    </div>
+  </div>
+  <div class="cam" style="left:820px;top:0;width:1100px;height:1080px">${camera()}${overlayCard()}
+    <div style="position:absolute;left:0;right:0;top:0;padding:24px 28px;background:linear-gradient(rgba(0,0,0,.75),transparent);display:flex;align-items:center;gap:24px;padding-left:150px">
+      ${pill()}<div style="flex:1" class="bar"><div style="width:${pct()}%"></div></div><span class="mono" style="font-size:40px;font-weight:700">${pct()}%</span>
+    </div>
+    <div class="mono" style="position:absolute;right:28px;bottom:24px;text-align:right;font-size:22px;background:rgba(0,0,0,.55);padding:14px 18px;border-radius:12px;line-height:1.6">
+      Layer ${JOB.layer}/${JOB.layers}<br>${JOB.remaining} left · done ${JOB.eta}<br><span style="color:var(--muted)">Nozzle ${JOB.nozzle} · Bed ${JOB.bed}</span></div>
+  </div>`;
+}
+
+// ---------- Variant D: Minimal HUD ----------
+function ring(p) {
+  const r = 70, c = 2 * Math.PI * r;
+  return `<svg width="180" height="180" viewBox="0 0 180 180"><circle cx="90" cy="90" r="${r}" stroke="rgba(255,255,255,.12)" stroke-width="16" fill="none"/>
+    <circle cx="90" cy="90" r="${r}" stroke="url(#rg)" stroke-width="16" fill="none" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - p / 100)}" transform="rotate(-90 90 90)"/>
+    <defs><linearGradient id="rg"><stop offset="0" stop-color="#22c55e"/><stop offset="1" stop-color="#38bdf8"/></linearGradient></defs>
+    <text x="90" y="104" text-anchor="middle" fill="#f2f4f8" font-family="JetBrains Mono" font-weight="700" font-size="40">${p}%</text></svg>`;
+}
+function hud() {
+  return `
+  <div class="cam" style="inset:0">${camera()}${overlayCard()}</div>
+  <div class="card" style="position:absolute;left:40px;top:90px;padding:20px 28px 20px 20px;display:flex;align-items:center;gap:20px">
+    ${ring(pct())}<div><div>${pill()}</div><div class="mono" style="font-size:24px;margin-top:14px;line-height:1.6">Layer ${JOB.layer}/${JOB.layers}<br>${JOB.remaining} left<br><span style="color:var(--muted)">done ${JOB.eta}</span></div></div>
+  </div>
+  <div class="card mono" style="position:absolute;right:40px;top:40px;padding:14px 20px;font-size:20px;color:var(--muted)">Nozzle ${JOB.nozzle} · Bed ${JOB.bed} · Chamber ${JOB.chamber}</div>
+  <div class="card" style="position:absolute;left:40px;bottom:40px;width:${hasSlides() ? 640 : 520}px;display:flex;overflow:hidden">
+    ${hasSlides() ? `<div style="position:relative;width:240px;height:180px;flex:none">${slides()}</div>` : ""}
+    <div style="padding:20px 24px;display:flex;flex-direction:column;justify-content:center;min-width:0">
+      <div class="label">Now printing</div><div style="font-size:30px;font-weight:800;margin:6px 0">${titleText()}</div>
+      ${hasSlides() ? `<div style="color:var(--muted);font-size:20px">by ${DESIGN.designer} · ♥ ${DESIGN.likes}</div>` : ""}</div>
+  </div>
+  ${hasLink() ? `<div class="card" style="position:absolute;right:40px;bottom:40px;padding:16px;text-align:center">${qr(190)}
+    <div class="mono" style="font-size:15px;color:var(--accent2);margin-top:10px;max-width:190px;word-break:break-all">${DESIGN.short}</div></div>` : ""}`;
+}
+
+// ---------- render + slideshow ticker ----------
+const stage = document.getElementById("stage");
+let tick = 0;
+function render() {
+  JOB = state === "FINISH" ? { ...JOB_RUNNING, layer: 225, remaining: "0m", eta: "21:48" }
+      : state === "IDLE" ? { ...JOB_RUNNING, layer: 0, remaining: "–", eta: "–", nozzle: "28°", bed: "26°" }
+      : JOB_RUNNING;
+  stage.innerHTML = VARIANTS[variant].render();
+  rotate();
+  const u = new URL(location); u.searchParams.set("variant", variant); u.searchParams.set("state", state); u.searchParams.set("design", design);
+  history.replaceState(null, "", u);
+  switcher();
+}
+function rotate() {
+  stage.querySelectorAll(".card, div").forEach(() => {});
+  const groups = new Map();
+  stage.querySelectorAll(".slide").forEach(s => { const p = s.parentElement; if (!groups.has(p)) groups.set(p, []); groups.get(p).push(s); });
+  groups.forEach(list => list.forEach((s, i) => s.classList.toggle("on", i === tick % list.length)));
+}
+setInterval(() => { tick++; rotate(); }, 3500);
+function fit() { const s = Math.min(innerWidth / 1920, innerHeight / 1080); stage.style.transform = `scale(${s})`; }
+addEventListener("resize", fit); fit();
+
+// ---------- switcher (prototype chrome) ----------
+const keys = Object.keys(VARIANTS);
+function cycle(list, cur, d) { return list[(list.indexOf(cur) + d + list.length) % list.length]; }
+function switcher() {
+  const el = document.getElementById("switcher");
+  el.innerHTML = `<button data-a="prev">←</button><span class="name">${variant} (${VARIANTS[variant].name})</span><button data-a="next">→</button>
+    <span class="sep"></span><button data-a="state">State: ${stateLabel()}</button>
+    <button data-a="design">${DESIGNS[design]}</button>`;
+  el.querySelectorAll("button").forEach(b => b.onclick = () => act(b.dataset.a));
+}
+function act(a) {
+  if (a === "prev") variant = cycle(keys, variant, -1);
+  if (a === "next") variant = cycle(keys, variant, 1);
+  if (a === "state") state = cycle(STATES, state, 1);
+  if (a === "design") design = cycle(Object.keys(DESIGNS), design, 1);
+  render();
+}
+addEventListener("keydown", e => {
+  if (e.target.closest("input, textarea, [contenteditable]")) return;
+  if (e.key === "ArrowLeft") act("prev");
+  if (e.key === "ArrowRight") act("next");
+  if (e.key.toLowerCase() === "s") act("state");
+  if (e.key.toLowerCase() === "d") act("design");
+});
+render();
+</script>
+</body>
+</html>
