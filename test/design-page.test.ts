@@ -74,7 +74,7 @@ describe("Design Page link and QR code", () => {
     expect(next.designPage).toBeNull();
   });
 
-  it("the job name changing while printing starts a new Print Job and clears the Design Page", async () => {
+  it("the Print Job name changing while printing starts a new Print Job and clears the Design Page", async () => {
     const { id, scene } = await onlineScene();
     await startPrintJob(scene, "benchy");
     await app.attachDesignPage(id, BENCHY);

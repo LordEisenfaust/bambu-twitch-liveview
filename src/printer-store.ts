@@ -80,8 +80,8 @@ export class PrinterStore {
     return this.lastFinishedPrintJobs[printerId] ?? null;
   }
 
-  async setLastFinishedPrintJob(printerId: string, job: FinishedPrintJob): Promise<void> {
-    this.lastFinishedPrintJobs[printerId] = job;
+  async setLastFinishedPrintJob(printerId: string, printJob: FinishedPrintJob): Promise<void> {
+    this.lastFinishedPrintJobs[printerId] = printJob;
     await this.save();
   }
 

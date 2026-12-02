@@ -1,7 +1,7 @@
 // A fake Design Page site: a local HTTP server standing in for makerworld.com,
 // serving responses recorded from the real site (test/fixtures/makerworld).
 // The app's MakerWorld base URL points at it. Each Design answers with a
-// recorded design endpoint response or model page, or is blocked the way
+// recorded design endpoint response or Design Page, or is blocked the way
 // Cloudflare blocks automated requests (403 with a challenge page).
 import { readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -14,7 +14,7 @@ export const RECORDED = {
   /** `GET /api/v1/design-service/design/1400373`, recorded 2026-12-02. */
   designEndpoint1400373: fixture("design-1400373.json"),
   /** `GET /de/models/1400373`, recorded 2026-12-02 in a browser and trimmed (see the fixture folder's README). */
-  modelPage1400373: fixture("model-page-1400373.html"),
+  designPage1400373: fixture("design-page-1400373.html"),
   /** What Cloudflare answers an automated request it blocks, recorded 2026-12-02 (HTTP 403). */
   cloudflareChallenge: fixture("cloudflare-challenge.html"),
 } as const;
@@ -27,7 +27,7 @@ export const NOT_FOUND: Answer = { status: 404, type: "json", body: '{"code":404
 export interface DesignAnswers {
   /** The design endpoint's answer; blocked unless set. */
   endpoint?: Answer;
-  /** The model page's answer; blocked unless set. */
+  /** The Design Page's answer; blocked unless set. */
   page?: Answer;
 }
 

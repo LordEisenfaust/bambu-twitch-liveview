@@ -71,9 +71,9 @@ describe("MakerWorld Slideshow", () => {
     expect(site.requests).toEqual(["/api/v1/design-service/design/1400373"]);
   });
 
-  it("when the design endpoint is blocked, the JSON in the model page is the fallback", async () => {
+  it("when the design endpoint is blocked, the JSON in the Design Page is the fallback", async () => {
     const { id, scene } = await printing();
-    site.serve(1400373, { page: html(RECORDED.modelPage1400373) });
+    site.serve(1400373, { page: html(RECORDED.designPage1400373) });
 
     await app.attachDesignPage(id, SEED_STARTER);
 
@@ -105,7 +105,7 @@ describe("MakerWorld Slideshow", () => {
 
   it("a failed fetch leaves a link-only Design Page; the error shows only on the Control Page", async () => {
     const { id, scene } = await printing();
-    // Unset: Cloudflare blocks both the design endpoint and the model page.
+    // Unset: Cloudflare blocks both the design endpoint and the Design Page.
     site.serve(1400373, {});
 
     await app.attachDesignPage(id, SEED_STARTER);

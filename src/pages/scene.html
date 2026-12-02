@@ -30,7 +30,7 @@
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 22px; font-size: 24px; }
   .slideshow { flex: 1; padding: 28px; display: flex; flex-direction: column; justify-content: center; position: relative; overflow: hidden; }
   .slides { position: absolute; inset: 0; }
-  .slides[hidden], .job-panel[hidden] { display: none; }
+  .slides[hidden], .print-job-panel[hidden] { display: none; }
   .slide { position: absolute; inset: 0; opacity: 0; transition: opacity .8s; display: grid; place-items: center; text-align: center; padding: 24px; background: var(--panel-solid); }
   .slide.on { opacity: 1; }
   .slide img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -43,7 +43,7 @@
   .qr-code { flex: none; width: 170px; height: 170px; background: #fff; border-radius: 12px; padding: 10px; }
   .qr-code svg { display: block; width: 100%; height: 100%; }
   .short-url { font-size: 20px; color: var(--accent2); word-break: break-all; margin-top: 8px; }
-  .job { font-size: 26px; font-weight: 700; margin-top: 6px; }
+  .print-job { font-size: 26px; font-weight: 700; margin-top: 6px; }
   .plate-preview { display: block; width: 100%; max-height: 300px; object-fit: contain; margin-top: 16px; }
   .plate-preview[hidden] { display: none; }
   #removed { position: absolute; inset: 0; display: none; place-items: center; background: var(--bg); color: var(--muted); font-size: 40px; }
@@ -64,7 +64,7 @@
   <div id="state-card" class="state-card" hidden><div><h1 id="card-title"></h1><p id="card-text"></p></div></div>
   <div class="sidebar">
     <div class="card progress">
-      <div class="head"><span id="job-state" class="label"></span><span id="printer" class="mono"></span></div>
+      <div class="head"><span id="print-job-state" class="label"></span><span id="printer" class="mono"></span></div>
       <div class="percent mono"><span id="percent">–</span>%</div>
       <div class="bar"><div id="bar"></div></div>
       <div class="grid">
@@ -75,7 +75,7 @@
       </div>
     </div>
     <div class="card slideshow">
-      <div id="job-panel" class="job-panel"><div class="label">Now printing</div><img id="plate-preview" class="plate-preview" alt="" hidden><div id="job" class="job"></div></div>
+      <div id="print-job-panel" class="print-job-panel"><div class="label">Now printing</div><img id="plate-preview" class="plate-preview" alt="" hidden><div id="print-job" class="print-job"></div></div>
       <div id="slides" class="slides" hidden></div>
     </div>
     <div id="qr" class="card qr" hidden><div id="qr-code" class="qr-code"></div><div><div class="label">Get this Design</div><div id="short-url" class="short-url mono"></div></div></div>
@@ -91,7 +91,7 @@
 
   function render(state) {
     $("printer").textContent = state.printer.name;
-    $("job-state").textContent = state.connection === "online" ? "" : state.connection;
+    $("print-job-state").textContent = state.connection === "online" ? "" : state.connection;
     renderMiddlePanel(state);
     renderDesignPage(state.designPage);
     const p = state.progress;
@@ -111,7 +111,7 @@
     const preview = state.slideshow ? null : state.platePreview;
     $("plate-preview").hidden = !preview;
     if (preview && $("plate-preview").getAttribute("src") !== preview) $("plate-preview").src = preview;
-    $("job").textContent = state.printJobName ?? "";
+    $("print-job").textContent = state.printJobName ?? "";
   }
 
   // The Slideshow cycles its slides; it is rebuilt only when the slides change.
@@ -130,7 +130,7 @@
   }
   function renderSlideshow(slideshow) {
     $("slides").hidden = !slideshow;
-    $("job-panel").hidden = !!slideshow;
+    $("print-job-panel").hidden = !!slideshow;
     const key = slideshow ? JSON.stringify(slideshow.slides) : null;
     if (key === shownSlides) return;
     shownSlides = key;

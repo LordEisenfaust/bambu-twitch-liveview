@@ -1,6 +1,6 @@
 // The MakerWorld Design Page source. MakerWorld has no public API: try its
-// unofficial design endpoint first, then fall back to the JSON the public model
-// page embeds for Next.js (`__NEXT_DATA__`). Both are behind Cloudflare, which
+// unofficial design endpoint first, then fall back to the JSON the public
+// Design Page embeds for Next.js (`__NEXT_DATA__`). Both are behind Cloudflare, which
 // may block either with a 403 challenge page.
 //
 // Both carry the same design object (verified against recordings, see
@@ -40,7 +40,7 @@ export class MakerWorldSource implements DesignPageSource {
     try {
       return parseDesign(await this.get(`/en/models/${id}`, "text/html", nextDataDesign));
     } catch (error) {
-      throw new Error(`MakerWorld design endpoint: ${endpointError}; model page: ${(error as Error).message}`);
+      throw new Error(`MakerWorld design endpoint: ${endpointError}; Design Page: ${(error as Error).message}`);
     }
   }
 
