@@ -6,6 +6,7 @@ import { createServer, type Server } from "node:tls";
 import type { AddressInfo } from "node:net";
 import { Aedes, type Client } from "aedes";
 import selfsigned from "selfsigned";
+import { FakeFtps } from "./fake-ftps.ts";
 
 export type PrintReport = Record<string, unknown>;
 
@@ -43,6 +44,11 @@ export class FakePrinter {
   readonly host: string;
   private broker!: Aedes;
   private server!: Server;
+  private ftps!: FakeFtps;
+  /** Files on the Printer's storage by absolute path, served over its FTPS server. */
+  readonly files = new Map<string, Buffer>();
+  /** Every path a client asked to download over FTPS. */
+  readonly downloads: string[] = [];
 
   private constructor(options: FakePrinterOptions) {
     this.serial = options.serial ?? "00M00A000000001";
@@ -60,6 +66,11 @@ export class FakePrinter {
 
   get port(): number {
     return (this.server.address() as AddressInfo).port;
+  }
+
+  /** The port of the Printer's implicit-TLS FTPS server (990 on a real Printer). */
+  get ftpsPort(): number {
+    return this.ftps.port;
   }
 
   /** Merges a delta into the Printer's status and publishes it as a report. */
@@ -82,6 +93,7 @@ export class FakePrinter {
     // Closing the broker disconnects its clients, which lets the server close.
     await new Promise<void>((resolve) => this.broker.close(() => resolve()));
     await new Promise<void>((resolve) => this.server.close(() => resolve()));
+    await this.ftps.stop();
   }
 
   private async listen(): Promise<void> {
@@ -106,6 +118,15 @@ export class FakePrinter {
     const { key, cert } = await testCert();
     this.server = createServer({ key, cert }, this.broker.handle as never);
     await new Promise<void>((resolve) => this.server.listen(this.requestedPort, this.host, resolve));
+    this.ftps = new FakeFtps({
+      key,
+      cert,
+      host: this.host,
+      accessCode: () => this.accessCode,
+      files: this.files,
+      downloads: this.downloads,
+    });
+    await this.ftps.listen();
   }
 
   private publish(payload: unknown): Promise<void> {

@@ -6,8 +6,9 @@ import type { AddressInfo } from "node:net";
 import { CameraRelay, type CameraRelayOptions, type CameraRelayState } from "./camera-relay.ts";
 import type { Clock } from "./clock.ts";
 import { InvalidDesignPageUrl, parseDesignPage, shortUrl } from "./design-page.ts";
-import { PrinterConnection, type Connection } from "./printer-connection.ts";
+import { PrinterConnection, type Connection, type PrinterStatus } from "./printer-connection.ts";
 import { PrinterStore, type NewPrinter, type PrinterConfig } from "./printer-store.ts";
+import { platePreviewReader } from "./plate-preview.ts";
 import { PrintJobTracker } from "./print-jobs.ts";
 import { printJobName, sceneState, type Progress } from "./scene-state.ts";
 
@@ -18,6 +19,8 @@ export interface AppOptions {
   clock: Clock;
   /** Port of the Printers' local MQTT broker; 8883 on a real Printer. */
   printerMqttPort: number;
+  /** Port of the Printers' local FTPS server (implicit TLS); 990 on a real Printer. */
+  printerFtpsPort: number;
   /** First reconnect delay after the Printer connection drops; doubles per failed attempt. */
   printerReconnectMs: number;
   /** How long the Done! card shows before the Scene turns to Printer idle. */
@@ -61,6 +64,9 @@ export async function startApp(options: AppOptions): Promise<App> {
   const store = await PrinterStore.open(options.configPath);
   const connections = new Map<string, PrinterConnection>();
   const printJobs = new Map<string, PrintJobTracker>();
+  /** The plate preview of each Printer's current Print Job, read once when it starts; `job` counts Print Jobs. */
+  const platePreviews = new Map<string, { job: number; png: Buffer | null }>();
+  const previewReader = platePreviewReader({ port: options.printerFtpsPort });
   const sceneStreams = new Map<string, Set<ServerResponse>>();
   const controlStreams = new Map<string, Set<ServerResponse>>();
   const cameraRelay = new CameraRelay({ ...options.cameraRelay, host: options.host }, () => {
@@ -72,9 +78,27 @@ export async function startApp(options: AppOptions): Promise<App> {
   const cameraOf = (printer: PrinterConfig): SceneCamera | null =>
     cameraRelay.state.status === "running" ? { relayPort: options.cameraRelay.apiPort, stream: printer.id } : null;
   const sceneOf = (printer: PrinterConfig) => ({
-    ...sceneState(printer, connections.get(printer.id)!.current, printJobs.get(printer.id)!, options.clock),
+    ...sceneState(printer, connections.get(printer.id)!.current, printJobs.get(printer.id)!, options.clock, platePreviewUrl(printer)),
     camera: cameraOf(printer),
   });
+  const platePreviewUrl = (printer: PrinterConfig): string | null => {
+    const preview = platePreviews.get(printer.id);
+    return preview?.png ? `/api/scenes/${printer.id}/plate-preview.png?job=${preview.job}` : null;
+  };
+  /** A new Print Job: drops the previous plate preview and reads this one's, once. */
+  const readPlatePreview = (printerId: string, status: PrinterStatus) => {
+    const job = (platePreviews.get(printerId)?.job ?? 0) + 1;
+    platePreviews.set(printerId, { job, png: null });
+    const printer = store.get(printerId);
+    if (!printer) return;
+    void previewReader.read(printer, status).then((png) => {
+      // A newer Print Job or a removed Printer makes this read stale.
+      if (!png || platePreviews.get(printerId)?.job !== job) return;
+      platePreviews.set(printerId, { job, png });
+      const current = store.get(printerId);
+      if (current) broadcastScene(current);
+    });
+  };
   const broadcastScene = (printer: PrinterConfig) => {
     for (const res of sceneStreams.get(printer.id) ?? []) send(res, sceneOf(printer));
   };
@@ -101,6 +125,7 @@ export async function startApp(options: AppOptions): Promise<App> {
             console.error(`Can't save the last finished Print Job of ${printer.id}:`, error);
           });
         },
+        onStarted: (status) => readPlatePreview(printer.id, status),
         onChange: broadcast,
       });
       printJobs.set(printer.id, jobs);
@@ -202,6 +227,7 @@ export async function startApp(options: AppOptions): Promise<App> {
       connections.delete(printer.id);
       printJobs.get(printer.id)?.close();
       printJobs.delete(printer.id);
+      platePreviews.delete(printer.id);
       await connection?.close();
       await cameraRelay.apply(store.list());
       // Tell open Scenes the Printer is gone, then close their streams; the Scene URL now 404s.
@@ -212,6 +238,13 @@ export async function startApp(options: AppOptions): Promise<App> {
       sceneStreams.delete(printer.id);
       broadcastControlState();
       res.writeHead(204).end();
+      return;
+    }
+    if (req.method === "GET" && (m = path.match(/^\/api\/scenes\/([^/]+)\/plate-preview\.png$/))) {
+      const png = platePreviews.get(decodeURIComponent(m[1]!))?.png;
+      if (!png) return json(res, 404, { error: "No plate preview" });
+      res.writeHead(200, { "content-type": "image/png", "cache-control": "no-cache" });
+      res.end(png);
       return;
     }
     if (req.method === "GET" && path === "/") return page(res, "control.html");
@@ -246,6 +279,7 @@ export async function startApp(options: AppOptions): Promise<App> {
         for (const res of streams) res.end();
       }
       for (const jobs of printJobs.values()) jobs.close();
+      previewReader.close();
       await Promise.all([...connections.values()].map((c) => c.close()));
       await cameraRelay.close();
       await store.flush();
