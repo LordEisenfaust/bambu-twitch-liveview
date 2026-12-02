@@ -141,6 +141,45 @@ describe("MakerWorld Slideshow", () => {
     expect(site.requests.filter((p) => p.startsWith("/api/"))).toHaveLength(2);
   });
 
+  it("Retry re-fetches the last finished Print Job's Design Page shown on Printer idle after a cancelled Print Job", async () => {
+    const { id, scene } = await printing();
+    site.serve(1400373, {});
+    await app.attachDesignPage(id, SEED_STARTER);
+    await app.controlStates().waitFor((c) => (c.printers[0]!.designPage as any)?.fetch === "failed");
+    await printer.report({ gcode_state: "FINISH", mc_percent: 100 });
+    await scene.waitFor((s) => s.card === "done");
+    await printer.report({ gcode_state: "RUNNING", subtask_name: "cube", mc_percent: 1 });
+    await scene.waitFor((s) => s.printJobName === "cube");
+    await printer.report({ gcode_state: "IDLE" });
+    await scene.waitFor((s) => s.card === "idle" && s.designPage?.url === SEED_STARTER);
+    expect(await controlDesignPage()).toMatchObject({ url: SEED_STARTER, fetch: "failed" });
+
+    site.serve(1400373, { endpoint: json(RECORDED.designEndpoint1400373) });
+    expect((await app.retryDesignPage(id)).status).toBe(200);
+
+    const idle = await scene.waitFor((s) => s.slideshow !== null);
+    expect(idle).toMatchObject({ card: "idle", printJobName: "seed starter", designPage: { status: "fetched", url: SEED_STARTER } });
+  });
+
+  it("after a restart, Retry fetches a Design Page whose fetch never succeeded", async () => {
+    const { id, scene } = await printing();
+    site.serve(1400373, {});
+    await app.attachDesignPage(id, SEED_STARTER);
+    await app.controlStates().waitFor((c) => (c.printers[0]!.designPage as any)?.fetch === "failed");
+    await printer.report({ gcode_state: "FINISH", mc_percent: 100 });
+    await scene.waitFor((s) => s.card === "done");
+    await app.stop();
+    app = await startTestApp({ printerMqttPort: printer.port, configDir: app.configDir, designPageSite: site });
+    const restarted = app.sceneStates(id);
+    await restarted.waitFor((s) => s.card === "idle");
+    expect(await controlDesignPage()).toMatchObject({ url: SEED_STARTER, fetch: "failed" });
+
+    site.serve(1400373, { endpoint: json(RECORDED.designEndpoint1400373) });
+    expect((await app.retryDesignPage(id)).status).toBe(200);
+
+    expect((await restarted.waitFor((s) => s.slideshow !== null)).designPage).toMatchObject({ status: "fetched" });
+  });
+
   it("Retry with nothing failed to retry is refused", async () => {
     const { id } = await printing();
     site.serve(1400373, { endpoint: json(RECORDED.designEndpoint1400373) });

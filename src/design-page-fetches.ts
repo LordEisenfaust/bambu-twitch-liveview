@@ -50,6 +50,15 @@ export class DesignPageFetches {
     );
   }
 
+  /**
+   * A Design Page restored from the config file: still link only although a
+   * source handles its site means its fetch never succeeded, so it can be retried.
+   */
+  restored(page: DesignPage | null): void {
+    if (page?.status !== "link-only" || !this.sources.sourceFor(page.url)) return;
+    this.unfinished.set(page, { status: "failed", error: "not fetched before the app restarted" });
+  }
+
   failed(page: DesignPage | null): boolean {
     return !!page && this.unfinished.get(page)?.status === "failed";
   }

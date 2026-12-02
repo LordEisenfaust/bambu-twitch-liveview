@@ -266,7 +266,10 @@ export async function startApp(options: AppOptions): Promise<App> {
     }
   });
 
-  for (const printer of store.list()) printers.connect(printer);
+  for (const printer of store.list()) {
+    printers.connect(printer);
+    designPageFetches.restored(printers.get(printer.id)!.printJobs.lastFinished?.designPage ?? null);
+  }
   await new Promise<void>((resolve) => server.listen(options.port, options.host, resolve));
   const url = `http://${options.host}:${(server.address() as AddressInfo).port}`;
   await cameraRelay.apply(store.list());
