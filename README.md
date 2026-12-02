@@ -1,0 +1,48 @@
+# Bambu Twitch Liveview
+
+Shows what a 3D Printer is printing, live, as a Scene for OBS: camera, Print Job progress and the Design Page. Runs locally on the streaming PC and talks only to the Printer on the local network (see `GLOSSARY.md` and `docs/adr/`).
+
+## Getting started
+
+Needs Node.js 24 or newer.
+
+```sh
+npm install   # once
+npm start     # starts the app; open the printed Control Page URL
+```
+
+On the Control Page, add a Printer (name, IP address, serial number, LAN access code). Copy its Scene URL into OBS as a 1920×1080 Browser Source. Each Printer gets its own Scene URL; edit or remove a Printer on the Control Page and the app follows without a restart (leave the access code empty when editing to keep the current one). The Control Page also works as an OBS Custom Browser Dock.
+
+### Camera (go2rtc)
+
+The camera is relayed inside the app by [go2rtc](https://github.com/AlexxIT/go2rtc) (`docs/adr/0002-camera-relayed-inside-the-app.md`). The app starts and stops go2rtc itself and writes its config (`go2rtc.yaml` next to the Printers' config file; it holds the access codes) from the configured Printers. Install go2rtc once:
+
+1. Download the binary for your system from the official releases: https://github.com/AlexxIT/go2rtc/releases (e.g. `go2rtc_win64.zip`, `go2rtc_linux_amd64`, `go2rtc_mac_arm64.zip`).
+2. Put it at `bin/go2rtc` (`bin/go2rtc.exe` on Windows) in this folder and make it executable (`chmod +x bin/go2rtc`), or put `go2rtc` on your `PATH`, or point `GO2RTC` at it.
+
+Without go2rtc the app still runs; the Control Page says the camera relay is unavailable and the Scene shows no camera. On the Printer, enable "LAN Only Liveview" (Settings › Network); the camera is read from `rtsps://<ip>:322/streaming/live/1`.
+
+When there's no Slideshow, the Scene shows the current plate's preview image next to the Print Job name. The app reads it once per Print Job from the print file (`.3mf`) on the Printer over its local FTPS server (port 990, user `bblp`, LAN access code). If it can't, the Scene shows the Print Job name only; the reason goes to the app's console.
+
+Settings (environment variables):
+
+- `PORT`: port of the Control Page and Scenes (default `4242`)
+- `HOST`: address to listen on (default `127.0.0.1`); go2rtc's API listens on the same address
+- `CONFIG`: path of the config file holding the Printers (default `data/config.json`)
+- `GO2RTC`: path of the go2rtc binary (default `bin/go2rtc`, else `go2rtc` on the `PATH`)
+- `GO2RTC_PORT`: port of go2rtc's API, which the Scene uses for WebRTC signalling (default `1984`)
+- `GO2RTC_WEBRTC_PORT`: go2rtc's WebRTC media port (default `8555`)
+- `MAKERWORLD_URL`: MakerWorld's base URL (default `https://makerworld.com`)
+
+### Design Page
+
+Paste the Design Page URL for a Printer's current (or next) Print Job on the Control Page. Any link gets a QR code and short URL in the Scene. A MakerWorld Design Page (`makerworld.com/…/models/<id>`) is also fetched once when pasted, and the Scene's middle panel becomes the Slideshow: the Design's images, title + designer, and likes / downloads / makes. MakerWorld has no public API and sits behind Cloudflare, so a fetch can be blocked; the Design Page then stays link only, and the Control Page shows why with a Retry button. Nothing about a failed fetch is shown on stream.
+
+## Tests
+
+```sh
+npm test            # scenario tests against a fake Printer and a fake Design Page site
+npm run typecheck
+```
+
+Tests start the real app in-process against a fake Printer (an in-process TLS MQTT broker speaking the Bambu LAN protocol, `test/support/fake-printer.ts`), a fake Design Page site serving MakerWorld responses recorded from the real site (`test/support/fake-design-page-site.ts`, `test/fixtures/makerworld/`) and a fake clock. They drive only the Control Page API and the fake Printer, and assert on the Scene state stream (`test/support/test-app.ts`). Each test gets its own ports and a temp config dir, so tests run in parallel.

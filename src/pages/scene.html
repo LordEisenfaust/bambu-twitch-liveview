@@ -1,0 +1,251 @@
+<!doctype html>
+<!--
+  The Scene: one Printer's 1920x1080 page, added to OBS as a Browser Source.
+  Layout "A, Sidebar" (prototype/scene-layout). Colours and styling are placeholders.
+  It only renders the Scene state pushed by the server; EventSource reconnects by itself.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Scene</title>
+<style>
+  :root {
+    --bg: #0b0d12; --panel: rgba(18, 21, 30, .86); --panel-solid: #141824; --line: rgba(255,255,255,.08);
+    --text: #f2f4f8; --muted: #9aa3b5; --accent: #22c55e; --accent2: #38bdf8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--bg); color: var(--text); font-family: Inter, system-ui, sans-serif; }
+  #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; }
+  .mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
+  .camera { position: absolute; left: 0; top: 0; width: 1340px; height: 1080px; background: #111; display: grid; place-items: center; color: #555b68; font-size: 26px; }
+  .camera video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .sidebar { position: absolute; left: 1340px; top: 0; width: 580px; height: 1080px; padding: 32px; display: flex; flex-direction: column; gap: 24px; background: var(--panel-solid); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; }
+  .progress { padding: 28px; }
+  .label { color: var(--muted); font-size: 18px; text-transform: uppercase; letter-spacing: .12em; font-weight: 600; }
+  .head { display: flex; justify-content: space-between; align-items: center; font-size: 20px; color: var(--muted); }
+  .percent { font-size: 96px; font-weight: 800; margin: 14px 0 10px; }
+  .bar { height: 18px; background: rgba(255,255,255,.08); border-radius: 99px; overflow: hidden; }
+  .bar > div { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--accent2)); border-radius: 99px; transition: width .6s; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 22px; font-size: 24px; }
+  .slideshow { flex: 1; padding: 28px; display: flex; flex-direction: column; justify-content: center; position: relative; overflow: hidden; }
+  .slides { position: absolute; inset: 0; }
+  .slides[hidden], .print-job-panel[hidden] { display: none; }
+  .slide { position: absolute; inset: 0; opacity: 0; transition: opacity .8s; display: grid; place-items: center; text-align: center; padding: 24px; background: var(--panel-solid); }
+  .slide.on { opacity: 1; }
+  .slide img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+  .slide-title { font-size: 40px; font-weight: 800; margin: 12px 0; }
+  .slide-designer { font-size: 24px; color: var(--muted); }
+  .stats { display: flex; gap: 36px; }
+  .stat-value { font-size: 40px; font-weight: 800; }
+  .qr { padding: 20px; display: flex; gap: 20px; align-items: center; }
+  .qr[hidden] { display: none; }
+  .qr-code { flex: none; width: 170px; height: 170px; background: #fff; border-radius: 12px; padding: 10px; }
+  .qr-code svg { display: block; width: 100%; height: 100%; }
+  .short-url { font-size: 20px; color: var(--accent2); word-break: break-all; margin-top: 8px; }
+  .print-job { font-size: 26px; font-weight: 700; margin-top: 6px; }
+  .plate-preview { display: block; width: 100%; max-height: 300px; object-fit: contain; margin-top: 16px; }
+  .plate-preview[hidden] { display: none; }
+  #removed { position: absolute; inset: 0; display: none; place-items: center; background: var(--bg); color: var(--muted); font-size: 40px; }
+  /* State card: laid over the camera area, translucent so the camera stays visible behind it. */
+  .state-card { position: absolute; left: 0; top: 0; width: 1340px; height: 1080px; display: grid; place-items: center; text-align: center; background: rgba(5, 6, 8, .55); }
+  .state-card[hidden] { display: none; }
+  .state-card h1 { font-size: 120px; font-weight: 800; text-shadow: 0 4px 30px rgba(0,0,0,.6); }
+  .state-card p { font-size: 36px; color: var(--muted); margin-top: 16px; }
+  .state-card.paused { background: rgba(30, 20, 0, .45); }
+  .state-card.paused h1 { color: #f59e0b; }
+  .state-card.failed { background: rgba(60, 8, 8, .6); }
+  .state-card.failed h1 { color: #ef4444; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="camera"><span>Camera</span><video id="camera" autoplay muted playsinline></video></div>
+  <div id="state-card" class="state-card" hidden><div><h1 id="card-title"></h1><p id="card-text"></p></div></div>
+  <div class="sidebar">
+    <div class="card progress">
+      <div class="head"><span id="print-job-state" class="label"></span><span id="printer" class="mono"></span></div>
+      <div class="percent mono"><span id="percent">–</span>%</div>
+      <div class="bar"><div id="bar"></div></div>
+      <div class="grid">
+        <div><div class="label">Layer</div><span id="layer" class="mono">–</span></div>
+        <div><div class="label">Remaining</div><span id="remaining" class="mono">–</span></div>
+        <div><div class="label">Done at</div><span id="finish" class="mono">–</span></div>
+        <div><div class="label">Nozzle · Bed</div><span id="temps" class="mono">–</span></div>
+      </div>
+    </div>
+    <div class="card slideshow">
+      <div id="print-job-panel" class="print-job-panel"><div class="label">Now printing</div><img id="plate-preview" class="plate-preview" alt="" hidden><div id="print-job" class="print-job"></div></div>
+      <div id="slides" class="slides" hidden></div>
+    </div>
+    <div id="qr" class="card qr" hidden><div id="qr-code" class="qr-code"></div><div><div class="label">Get this Design</div><div id="short-url" class="short-url mono"></div></div></div>
+  </div>
+  <div id="removed"></div>
+</div>
+<script>
+  const id = decodeURIComponent(location.pathname.split("/").pop());
+  const $ = (sel) => document.getElementById(sel);
+  const deg = (t) => `${Math.round(t.current)}°`;
+  const duration = (min) => (min >= 60 ? `${Math.floor(min / 60)}h ${min % 60}m` : `${min}m`);
+  const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+  function render(state) {
+    $("printer").textContent = state.printer.name;
+    $("print-job-state").textContent = state.connection === "online" ? "" : state.connection;
+    renderMiddlePanel(state);
+    renderDesignPage(state.designPage);
+    const p = state.progress;
+    $("percent").textContent = p ? p.percent : "–";
+    $("bar").style.width = `${p ? p.percent : 0}%`;
+    $("layer").textContent = p ? `${p.layer} / ${p.totalLayers}` : "–";
+    $("remaining").textContent = p ? duration(p.remainingMinutes) : "–";
+    $("finish").textContent = p ? clock(p.finishAt) : "–";
+    $("temps").textContent = p ? `${deg(p.nozzle)} · ${deg(p.bed)}` : "–";
+    renderCard(state);
+  }
+
+  // The middle panel: the Slideshow when the Design Page was fetched;
+  // else the plate preview next to the Print Job name; else the name only.
+  function renderMiddlePanel(state) {
+    renderSlideshow(state.slideshow);
+    const preview = state.slideshow ? null : state.platePreview;
+    $("plate-preview").hidden = !preview;
+    if (preview && $("plate-preview").getAttribute("src") !== preview) $("plate-preview").src = preview;
+    $("print-job").textContent = state.printJobName ?? "";
+  }
+
+  // The Slideshow cycles its slides; it is rebuilt only when the slides change.
+  const SLIDE_MS = 6000;
+  let shownSlides = null;
+  let slideIndex = 0;
+  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const count = (n) => n.toLocaleString("en-US");
+  function slideHtml(slide) {
+    if (slide.type === "image") return `<img src="${esc(slide.url)}" alt="" referrerpolicy="no-referrer">`;
+    if (slide.type === "title") {
+      return `<div><div class="label">MakerWorld</div><div class="slide-title">${esc(slide.title)}</div><div class="slide-designer">by ${esc(slide.designer)}</div></div>`;
+    }
+    const stat = (icon, value, label) => `<div><div class="stat-value mono">${icon} ${count(value)}</div><div class="label">${label}</div></div>`;
+    return `<div class="stats">${stat("♥", slide.likes, "likes")}${stat("⬇", slide.downloads, "downloads")}${stat("✓", slide.makes, "makes")}</div>`;
+  }
+  function renderSlideshow(slideshow) {
+    $("slides").hidden = !slideshow;
+    $("print-job-panel").hidden = !!slideshow;
+    const key = slideshow ? JSON.stringify(slideshow.slides) : null;
+    if (key === shownSlides) return;
+    shownSlides = key;
+    slideIndex = 0;
+    $("slides").innerHTML = slideshow ? slideshow.slides.map((s, i) => `<div class="slide${i === 0 ? " on" : ""}">${slideHtml(s)}</div>`).join("") : "";
+  }
+  setInterval(() => {
+    const slides = $("slides").children;
+    if (slides.length < 2) return;
+    slides[slideIndex].classList.remove("on");
+    slideIndex = (slideIndex + 1) % slides.length;
+    slides[slideIndex].classList.add("on");
+  }, SLIDE_MS);
+
+  // The bottom card: QR code and short URL whenever a Design Page is attached.
+  let shownQr = null;
+  function renderDesignPage(page) {
+    $("qr").hidden = !page;
+    if (!page) return;
+    if (shownQr !== page.qrSvg) $("qr-code").innerHTML = shownQr = page.qrSvg;
+    $("short-url").textContent = page.shortUrl;
+  }
+
+  function renderCard(state) {
+    const last = state.lastFinishedPrintJob?.name;
+    const cards = {
+      paused: ["Paused", ""],
+      failed: ["Print failed", state.printJobName ?? ""],
+      done: ["Done!", state.printJobName ? `${state.printJobName} finished` : ""],
+      idle: ["Printer idle", last ? `Last finished: ${last}` : ""],
+      offline: ["Printer offline", ""],
+    };
+    const card = state.card && cards[state.card];
+    $("state-card").hidden = !card;
+    if (!card) return;
+    $("state-card").className = `state-card ${state.card}`;
+    $("card-title").textContent = card[0];
+    $("card-text").textContent = card[1];
+  }
+
+  // The camera: the Printer's stream on go2rtc, played over WebRTC (ADR 0002).
+  // Reconnects by itself when the stream drops or stalls.
+  const camera = {
+    video: $("camera"),
+    target: null, // { relayPort, stream } from the Scene state
+    pc: null,
+    retry: null,
+    lastTime: 0,
+    stalledFor: 0,
+
+    show(target) {
+      const same = JSON.stringify(target) === JSON.stringify(this.target);
+      this.target = target;
+      if (!same) this.restart(0);
+    },
+    stop() {
+      clearTimeout(this.retry);
+      this.pc?.close();
+      this.pc = null;
+      this.video.srcObject = null;
+    },
+    restart(delayMs) {
+      this.stop();
+      if (this.target) this.retry = setTimeout(() => this.connect().catch(() => this.restart(2000)), delayMs);
+    },
+    async connect() {
+      const { relayPort, stream } = this.target;
+      const pc = (this.pc = new RTCPeerConnection());
+      pc.addTransceiver("video", { direction: "recvonly" });
+      pc.addTransceiver("audio", { direction: "recvonly" });
+      pc.ontrack = (e) => {
+        if (this.pc === pc && !this.video.srcObject) this.video.srcObject = e.streams[0] ?? new MediaStream([e.track]);
+      };
+      pc.onconnectionstatechange = () => {
+        if (this.pc === pc && ["failed", "disconnected", "closed"].includes(pc.connectionState)) this.restart(2000);
+      };
+      await pc.setLocalDescription(await pc.createOffer());
+      await new Promise((resolve) => {
+        if (pc.iceGatheringState === "complete") return resolve();
+        pc.onicegatheringstatechange = () => pc.iceGatheringState === "complete" && resolve();
+        setTimeout(resolve, 2000);
+      });
+      const url = `${location.protocol}//${location.hostname}:${relayPort}/api/webrtc?src=${encodeURIComponent(stream)}`;
+      const res = await fetch(url, { method: "POST", headers: { "content-type": "application/sdp" }, body: pc.localDescription.sdp });
+      if (!res.ok) throw new Error(`go2rtc: ${res.status}`);
+      if (this.pc !== pc) return;
+      await pc.setRemoteDescription({ type: "answer", sdp: await res.text() });
+      this.lastTime = 0;
+      this.stalledFor = 0;
+    },
+  };
+  // A stream that stops delivering frames without the connection noticing counts as dropped.
+  setInterval(() => {
+    if (!camera.pc) return;
+    const t = camera.video.currentTime;
+    camera.stalledFor = t === camera.lastTime ? camera.stalledFor + 1 : 0;
+    camera.lastTime = t;
+    if (camera.stalledFor >= 10) camera.restart(0);
+  }, 1000);
+
+  const events = new EventSource(`/api/scenes/${encodeURIComponent(id)}/events`);
+  events.onmessage = (e) => {
+    const state = JSON.parse(e.data);
+    if (state.removed) {
+      // The Printer was removed on the Control Page: this Scene URL is gone for good.
+      events.close();
+      camera.stop();
+      camera.target = null;
+      $("removed").textContent = `Printer "${state.printer.name}" was removed`;
+      $("removed").style.display = "grid";
+      return;
+    }
+    render(state);
+    camera.show(state.camera);
+  };
+</script>
+</body>
+</html>
