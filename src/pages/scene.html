@@ -30,11 +30,21 @@
   .slideshow { flex: 1; }
   .qr { min-height: 90px; padding: 20px; }
   .job { font-size: 26px; font-weight: 700; margin-top: 6px; }
+  /* State card: laid over the camera area, translucent so the camera stays visible behind it. */
+  .state-card { position: absolute; left: 0; top: 0; width: 1340px; height: 1080px; display: grid; place-items: center; text-align: center; background: rgba(5, 6, 8, .55); }
+  .state-card[hidden] { display: none; }
+  .state-card h1 { font-size: 120px; font-weight: 800; text-shadow: 0 4px 30px rgba(0,0,0,.6); }
+  .state-card p { font-size: 36px; color: var(--muted); margin-top: 16px; }
+  .state-card.paused { background: rgba(30, 20, 0, .45); }
+  .state-card.paused h1 { color: #f59e0b; }
+  .state-card.failed { background: rgba(60, 8, 8, .6); }
+  .state-card.failed h1 { color: #ef4444; }
 </style>
 </head>
 <body>
 <div id="stage">
   <div class="camera">Camera</div>
+  <div id="state-card" class="state-card" hidden><div><h1 id="card-title"></h1><p id="card-text"></p></div></div>
   <div class="sidebar">
     <div class="card progress">
       <div class="head"><span id="job-state" class="label"></span><span id="printer" class="mono"></span></div>
@@ -69,6 +79,24 @@
     $("remaining").textContent = p ? duration(p.remainingMinutes) : "–";
     $("finish").textContent = p ? clock(p.finishAt) : "–";
     $("temps").textContent = p ? `${deg(p.nozzle)} · ${deg(p.bed)}` : "–";
+    renderCard(state);
+  }
+
+  function renderCard(state) {
+    const last = state.lastFinishedPrintJob?.name;
+    const cards = {
+      paused: ["Paused", ""],
+      failed: ["Print failed", state.printJobName ?? ""],
+      done: ["Done!", state.printJobName ? `${state.printJobName} finished` : ""],
+      idle: ["Printer idle", last ? `Last finished: ${last}` : ""],
+      offline: ["Printer offline", ""],
+    };
+    const card = state.card && cards[state.card];
+    $("state-card").hidden = !card;
+    if (!card) return;
+    $("state-card").className = `state-card ${state.card}`;
+    $("card-title").textContent = card[0];
+    $("card-text").textContent = card[1];
   }
 
   new EventSource(`/api/scenes/${encodeURIComponent(id)}/events`).onmessage = (e) => render(JSON.parse(e.data));
