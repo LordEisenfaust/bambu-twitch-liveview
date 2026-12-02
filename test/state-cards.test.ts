@@ -33,7 +33,7 @@ describe("State cards in the Scene", () => {
 
     await printer.report({ gcode_state: gcodeState, subtask_name: "benchy", mc_percent: 40 });
 
-    const state = await scene.waitFor((s) => s.printJobName === "benchy");
+    const state = await scene.waitFor((s) => s.progress?.percent === 40);
     expect(state.card).toBe(card);
   });
 
@@ -81,7 +81,8 @@ describe("State cards in the Scene", () => {
     app = await startTestApp({ printerMqttPort: printer.port, configDir: app.configDir });
     await printer.report({ gcode_state: "IDLE", subtask_name: "", gcode_file: "" });
 
-    const idle = await app.sceneStates(id).waitFor((s) => s.card === "idle" && s.printJobName === null);
+    const idle = await app.sceneStates(id).waitFor((s) => s.card === "idle");
+    expect(idle.printJobName).toBe("benchy");
     expect(idle.lastFinishedPrintJob).toEqual({ name: "benchy", finishedAt: "2026-12-02T20:24:00.000Z", designPage: null });
   });
 

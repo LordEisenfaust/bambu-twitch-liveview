@@ -19,12 +19,14 @@ export interface PrintJobTrackerOptions {
   doneMs: number;
   lastFinished: FinishedPrintJob | null;
   /** Called when the last finished Print Job changes, e.g. to persist it. */
-  onFinished(printJob: FinishedPrintJob): void;
+  onLastFinishedChange(printJob: FinishedPrintJob): void;
   /**
    * Called when a Print Job starts, with the Printer's status at that moment,
    * and again if its name settles while it prepares (e.g. to read its plate preview).
    */
   onStarted?(status: PrinterStatus): void;
+  /** Called when the current Print Job finishes and becomes the last finished one. */
+  onFinished?(): void;
   /** Called when what the tracker reports changes without a new report (the Done! timeout). */
   onChange(): void;
 }
@@ -49,9 +51,20 @@ export class PrintJobTracker {
     return this.finished;
   }
 
-  /** The Design Page of the current Print Job, or of the most recent one until the next starts. */
+  /**
+   * True while the Scene shows the last finished Print Job rather than the
+   * current one: on the Done! and Printer idle cards (FINISH, IDLE).
+   */
+  get showingLastFinished(): boolean {
+    return this.previousState === "finished" || this.previousState === "idle";
+  }
+
+  /**
+   * The Design Page the Scene shows: the last finished Print Job's while
+   * `showingLastFinished`, else the current (or most recent) Print Job's.
+   */
   get designPage(): DesignPage | null {
-    return this.current;
+    return this.showingLastFinished ? (this.finished?.designPage ?? null) : this.current;
   }
 
   /** The Design Page pasted while no Print Job was running, waiting for the next Print Job. */
@@ -86,7 +99,7 @@ export class PrintJobTracker {
     }
     if (this.finished && this.finished.designPage === old) {
       this.finished = { ...this.finished, designPage: updated };
-      this.options.onFinished(this.finished);
+      this.options.onLastFinishedChange(this.finished);
       changed = true;
     }
     if (changed) this.options.onChange();
@@ -136,7 +149,8 @@ export class PrintJobTracker {
   private finish(name: string | null): void {
     const now = this.options.clock.now();
     this.finished = { name, finishedAt: now.toISOString(), designPage: this.current };
-    this.options.onFinished(this.finished);
+    this.options.onLastFinishedChange(this.finished);
+    this.options.onFinished?.();
     this.cancelDoneTimer?.();
     this.doneUntil = now.getTime() + this.options.doneMs;
     this.cancelDoneTimer = this.options.clock.after(this.options.doneMs, () => {

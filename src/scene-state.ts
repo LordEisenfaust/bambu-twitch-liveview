@@ -44,7 +44,10 @@ export interface SceneState {
    */
   /** The Slideshow, from the same Design Page as `designPage`; null unless that Design Page was fetched. */
   slideshow: Slideshow | null;
-  /** URL of the current Print Job's plate preview image; null when it couldn't be read (yet). */
+  /**
+   * URL of the plate preview image of the Print Job the Scene shows (the last
+   * finished one on Done! and Printer idle); null when it couldn't be read (yet).
+   */
   platePreview: string | null;
   /** For the idle card. */
   lastFinishedPrintJob: FinishedPrintJob | null;
@@ -53,8 +56,17 @@ export interface SceneState {
 /** What Print Job tracking adds to a Printer's status. */
 export interface PrintJobTracking {
   showingDone: boolean;
+  /** True on Done! and Printer idle: the Scene shows the last finished Print Job, not the current one. */
+  showingLastFinished: boolean;
+  /** The Design Page the Scene shows (the last finished Print Job's while `showingLastFinished`). */
   designPage: DesignPage | null;
   lastFinished: FinishedPrintJob | null;
+}
+
+/** URLs of the plate previews the app has read; null when it has none. */
+export interface PlatePreviewUrls {
+  current: string | null;
+  lastFinished: string | null;
 }
 
 export function sceneState(
@@ -62,11 +74,14 @@ export function sceneState(
   live: PrinterConnectionState,
   printJobs: PrintJobTracking,
   clock: Clock,
-  platePreview: string | null = null,
+  platePreviews: PlatePreviewUrls = { current: null, lastFinished: null },
 ): SceneState {
   const s = live.status;
   const sceneCard = live.connection === "online" ? card(s, printJobs) : "offline";
-  const designPage = sceneCard === "done" || sceneCard === "idle" ? (printJobs.lastFinished?.designPage ?? null) : printJobs.designPage;
+  // The Done! and Printer idle cards show the last finished Print Job throughout,
+  // never a mix with a Print Job cancelled since.
+  const lastFinished = printJobs.showingLastFinished;
+  const designPage = printJobs.designPage;
   const online = live.connection === "online";
   let progress: Progress | null = null;
   // Offline, the last numbers are stale: show none rather than frozen ones.
@@ -86,11 +101,11 @@ export function sceneState(
     printer: { id: printer.id, name: printer.name },
     connection: live.connection,
     card: sceneCard,
-    printJobName: printJobName(s),
+    printJobName: lastFinished ? (printJobs.lastFinished?.name ?? null) : printJobName(s),
     progress,
     designPage: designPageView(designPage),
     slideshow: slideshowOf(designPage),
-    platePreview,
+    platePreview: lastFinished ? platePreviews.lastFinished : platePreviews.current,
     lastFinishedPrintJob: printJobs.lastFinished,
   };
 }

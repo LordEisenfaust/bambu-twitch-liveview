@@ -81,6 +81,27 @@ describe("Plate preview fallback", () => {
     expect((await image(state.platePreview)).body).toEqual(PLATE_1_PNG);
   });
 
+  it("Printer idle after a cancelled Print Job shows the last finished Print Job throughout: its name, plate preview and Design Page", async () => {
+    const { id, scene } = await onlineScene();
+    printer.files.set("/cache/benchy.gcode.3mf", zip({ "Metadata/plate_1.png": PLATE_1_PNG }));
+    printer.files.set("/cache/cube.gcode.3mf", zip({ "Metadata/plate_1.png": PLATE_2_PNG }));
+    await printer.report({ gcode_state: "RUNNING", subtask_name: "benchy", mc_percent: 1 });
+    await app.attachDesignPage(id, "https://example.org/benchy");
+    await scene.waitFor((s) => !!s.platePreview && !!s.designPage);
+    await printer.report({ gcode_state: "FINISH", mc_percent: 100 });
+    await scene.waitFor((s) => s.card === "done");
+    await printer.report({ gcode_state: "RUNNING", subtask_name: "cube", mc_percent: 1 });
+    await app.attachDesignPage(id, "https://example.org/cube");
+    const cube = await scene.waitFor((s) => s.printJobName === "cube" && !!s.platePreview && s.designPage?.url === "https://example.org/cube");
+    expect((await image(cube.platePreview)).body).toEqual(PLATE_2_PNG);
+
+    await printer.report({ gcode_state: "IDLE" });
+
+    const idle = await scene.waitFor((s) => s.card === "idle");
+    expect(idle).toMatchObject({ printJobName: "benchy", designPage: { url: "https://example.org/benchy" } });
+    expect((await image(idle.platePreview)).body).toEqual(PLATE_1_PNG);
+  });
+
   it("the previous Print Job's preview goes when a new Print Job starts whose preview can't be read", async () => {
     const { scene } = await onlineScene();
     printer.files.set("/cache/benchy.gcode.3mf", zip({ "Metadata/plate_1.png": PLATE_1_PNG }));

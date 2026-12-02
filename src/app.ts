@@ -92,6 +92,7 @@ export async function startApp(options: AppOptions): Promise<App> {
       const printer = store.get(printerId);
       if (printer) platePreviews.read(printer, status);
     },
+    onPrintJobFinished: (printerId) => platePreviews.finished(printerId),
   });
   const cameraRelay = new CameraRelay({ ...options.cameraRelay, host: options.host }, () => {
     for (const printer of store.list()) broadcastScene(printer.id);
@@ -104,7 +105,7 @@ export async function startApp(options: AppOptions): Promise<App> {
     cameraRelay.state.status === "running" ? { relayPort: options.cameraRelay.apiPort, stream: printer.id } : null;
   const sceneOf = (printer: PrinterConfig) => {
     const { live, printJobs } = printers.get(printer.id)!;
-    return { ...sceneState(printer, live, printJobs, options.clock, platePreviews.url(printer.id)), camera: cameraOf(printer) };
+    return { ...sceneState(printer, live, printJobs, options.clock, platePreviews.urls(printer.id)), camera: cameraOf(printer) };
   };
   /** Broadcasts with the Printer's current settings; a removed Printer has no Scene left. */
   const broadcastScene = (printerId: string) => {
@@ -203,8 +204,8 @@ export async function startApp(options: AppOptions): Promise<App> {
     {
       method: "GET",
       path: /^\/api\/scenes\/([^/]+)\/plate-preview\.png$/,
-      handle(_req, res, printer) {
-        const png = platePreviews.png(printer.id);
+      handle(req, res, printer) {
+        const png = platePreviews.png(printer.id, Number(new URL(req.url ?? "/", "http://x").searchParams.get("n")));
         if (!png) return json(res, 404, { error: "No plate preview" });
         res.writeHead(200, { "content-type": "image/png", "cache-control": "no-cache" });
         res.end(png);

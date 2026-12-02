@@ -15,6 +15,8 @@ export interface LivePrintersOptions {
   onChange(printerId: string): void;
   /** Called when a Printer's Print Job starts, with the Printer's status at that moment. */
   onPrintJobStarted(printerId: string, status: PrinterStatus): void;
+  /** Called when a Printer's Print Job finishes. */
+  onPrintJobFinished(printerId: string): void;
 }
 
 export interface LivePrinter {
@@ -79,13 +81,14 @@ export class LivePrinters {
       clock: this.options.clock,
       doneMs: this.options.doneMs,
       lastFinished: store.lastFinishedPrintJob(printerId),
-      onFinished: (printJob: FinishedPrintJob) => {
+      onLastFinishedChange: (printJob: FinishedPrintJob) => {
         if (!store.get(printerId)) return;
         store.setLastFinishedPrintJob(printerId, printJob).catch((error) => {
           console.error(`Can't save the last finished Print Job of ${printerId}:`, error);
         });
       },
       onStarted: (status) => this.options.onPrintJobStarted(printerId, status),
+      onFinished: () => this.options.onPrintJobFinished(printerId),
       onChange: () => this.options.onChange(printerId),
     });
     this.trackers.set(printerId, tracker);
