@@ -1,28 +1,31 @@
 // Print Job tracking for one Printer: notices when a Print Job finishes, keeps
-// the last finished Print Job, and knows whether the Done! card is still due.
+// the last finished Print Job, knows whether the Done! card is still due, and
+// holds the Design Pages of the current, next and last finished Print Jobs.
+// It treats a Design Page as opaque: the Printer decides what one holds.
 import type { Clock } from "./clock.ts";
 import type { DesignPage } from "./design-page.ts";
 import type { PrinterStatus } from "./printer-connection.ts";
 import { isPrinting, isStarting, printJobName, printJobState, type PrintJobState } from "./print-job-state.ts";
 
-export interface FinishedPrintJob {
+/** The last finished Print Job; as persisted, its Design Page is a plain `DesignPage`. */
+export interface FinishedPrintJob<P = DesignPage> {
   name: string | null;
   /** ISO timestamp. */
   finishedAt: string;
   /** The Design Page that was attached when it finished. */
-  designPage: DesignPage | null;
+  designPage: P | null;
 }
 
 /** Which Design Page the Control Page acts on: the one the Scene shows, or the next Print Job's. */
 export type DesignPageTarget = "scene" | "next";
 
-export interface PrintJobTrackerOptions {
+export interface PrintJobTrackerOptions<P> {
   clock: Clock;
   /** How long the Done! card shows before the Scene turns to Printer idle. */
   doneMs: number;
-  lastFinished: FinishedPrintJob | null;
+  lastFinished: FinishedPrintJob<P> | null;
   /** Called when the last finished Print Job changes, e.g. to persist it. */
-  onLastFinishedChange(printJob: FinishedPrintJob): void;
+  onLastFinishedChange(printJob: FinishedPrintJob<P>): void;
   /**
    * Called when a Print Job starts, with the Printer's status at that moment,
    * and again if its name settles while it prepares (e.g. to read its plate preview).
@@ -34,23 +37,23 @@ export interface PrintJobTrackerOptions {
   onChange(): void;
 }
 
-export class PrintJobTracker {
+export class PrintJobTracker<P> {
   private previousState: PrintJobState | null = null;
   private previousName: string | null = null;
-  private current: DesignPage | null = null;
-  private next: DesignPage | null = null;
-  private finished: FinishedPrintJob | null;
+  private current: P | null = null;
+  private next: P | null = null;
+  private finished: FinishedPrintJob<P> | null;
   private doneUntil = 0;
   private cancelDoneTimer: (() => void) | undefined;
-  private readonly options: PrintJobTrackerOptions;
+  private readonly options: PrintJobTrackerOptions<P>;
 
-  constructor(options: PrintJobTrackerOptions) {
+  constructor(options: PrintJobTrackerOptions<P>) {
     this.options = options;
     // Files written before Design Pages existed have none.
     this.finished = options.lastFinished && { ...options.lastFinished, designPage: options.lastFinished.designPage ?? null };
   }
 
-  get lastFinished(): FinishedPrintJob | null {
+  get lastFinished(): FinishedPrintJob<P> | null {
     return this.finished;
   }
 
@@ -62,16 +65,13 @@ export class PrintJobTracker {
     return this.previousState === "finished" || this.previousState === "idle";
   }
 
-  /**
-   * The Design Page the Scene shows: the last finished Print Job's while
-   * `showingLastFinished`, else the current (or most recent) Print Job's.
-   */
-  get designPage(): DesignPage | null {
-    return this.showingLastFinished ? (this.finished?.designPage ?? null) : this.current;
+  /** The current (or most recent) Print Job's Design Page; the Scene shows it unless `showingLastFinished`. */
+  get currentDesignPage(): P | null {
+    return this.current;
   }
 
   /** The Design Page pasted while no Print Job was running, waiting for the next Print Job. */
-  get nextDesignPage(): DesignPage | null {
+  get nextDesignPage(): P | null {
     return this.next;
   }
 
@@ -80,7 +80,7 @@ export class PrintJobTracker {
    * Job the Scene shows, or the next Print Job. By default: to the running
    * Print Job, or, while none is running, as the next Print Job's.
    */
-  attach(page: DesignPage, target: DesignPageTarget | null = null): void {
+  attach(page: P, target: DesignPageTarget | null = null): void {
     if ((target ?? (this.printing ? "scene" : "next")) === "scene") this.setShown(page);
     else this.next = page;
     this.options.onChange();
@@ -97,7 +97,7 @@ export class PrintJobTracker {
   }
 
   /** Sets the Design Page the Scene shows: the last finished Print Job's on Done! / Printer idle, else the current one's. */
-  private setShown(page: DesignPage | null): void {
+  private setShown(page: P | null): void {
     if (!this.showingLastFinished) {
       this.current = page;
     } else if (this.finished) {
@@ -106,27 +106,16 @@ export class PrintJobTracker {
     }
   }
 
-  /**
-   * Swaps a Design Page the tracker holds for a new version of it (once fetched),
-   * wherever it is held: current, next, or the last finished Print Job's.
-   * Does nothing if the Design Page was replaced or removed meanwhile.
-   */
-  replace(old: DesignPage, updated: DesignPage): void {
-    let changed = false;
-    if (this.current === old) {
-      this.current = updated;
-      changed = true;
-    }
-    if (this.next === old) {
-      this.next = updated;
-      changed = true;
-    }
-    if (this.finished && this.finished.designPage === old) {
-      this.finished = { ...this.finished, designPage: updated };
-      this.options.onLastFinishedChange(this.finished);
-      changed = true;
-    }
-    if (changed) this.options.onChange();
+  /** True if `page` is held as the current, next or last finished Print Job's Design Page. */
+  holds(page: P): boolean {
+    return this.current === page || this.next === page || this.finished?.designPage === page;
+  }
+
+  /** Tells the tracker a Design Page it may hold changed (e.g. was fetched): persists and reports the change if it does. */
+  changed(page: P): void {
+    if (!this.holds(page)) return;
+    if (this.finished?.designPage === page) this.options.onLastFinishedChange(this.finished);
+    this.options.onChange();
   }
 
   /** True while the Done! card for the Print Job that just finished is due. */
