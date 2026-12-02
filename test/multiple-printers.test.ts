@@ -58,8 +58,8 @@ describe("Managing multiple Printers", () => {
       expect.objectContaining({ id: a.id, sceneUrl: a.sceneUrl, connection: "online", printJobName: "Benchy", progress: expect.objectContaining({ percent: 63 }) }),
       expect.objectContaining({ id: b.id, sceneUrl: b.sceneUrl, connection: "online", printJobName: "Vase", progress: expect.objectContaining({ percent: 7 }) }),
     ]);
-    await go2rtc.waitFor((e) => e.some((x) => x.event === "start" && x.config!.includes(b.id)));
-    expect(Object.keys((await go2rtc.latestConfig()).streams)).toEqual([a.id, b.id]);
+    await go2rtc.waitFor((e) => e.some((x) => x.event === "put" && x.name === b.id));
+    expect(Object.keys((await go2rtc.configFile()).streams)).toEqual([a.id, b.id]);
 
     // Removing one Printer leaves the other's Scene untouched.
     await app.removePrinter(a.id);
@@ -83,8 +83,9 @@ describe("Managing multiple Printers", () => {
     await printer.report({ gcode_state: "RUNNING", mc_percent: 12 });
     const scene = await app.sceneStates(id).waitFor((s) => s.progress?.percent === 12);
     expect(scene.printer.name).toBe("X1C");
-    await go2rtc.waitFor((e) => e.some((x) => x.event === "start" && x.config!.includes(X1C.accessCode)));
-    expect((await go2rtc.latestConfig()).streams).toEqual({
+    const events = await go2rtc.waitFor((e) => e.some((x) => x.event === "put" && x.src!.includes(X1C.accessCode)));
+    expect(events.filter((e) => e.event === "start")).toHaveLength(1);
+    expect((await go2rtc.configFile()).streams).toEqual({
       [id]: `rtspx://bblp:${X1C.accessCode}@127.0.0.1:322/streaming/live/1`,
     });
   });
@@ -113,8 +114,8 @@ describe("Managing multiple Printers", () => {
     expect((await scene.waitFor((s) => s.removed === true)).printer.id).toBe(id);
     expect(await app.listPrinters()).toEqual([]);
     expect((await fetch(sceneUrl)).status).toBe(404);
-    await go2rtc.waitFor((e) => e.at(-1)?.event === "start" && !e.at(-1)!.config!.includes(id));
-    expect((await go2rtc.latestConfig()).streams).toEqual({});
+    await go2rtc.waitFor((e) => e.some((x) => x.event === "delete" && x.name === id));
+    expect((await go2rtc.configFile()).streams).toEqual({});
     await waitUntil(() => printer.connectedClients === 0);
     expect(await app.removePrinter(id)).toBe(404);
   });

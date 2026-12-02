@@ -1,7 +1,8 @@
 // The camera relay (ADR 0002): go2rtc, run as a child process, turns each
 // Printer's RTSPS camera into a WebRTC stream the Scene page plays. The app
-// writes go2rtc's config from the configured Printers and restarts go2rtc
-// whenever they change. If go2rtc isn't installed the app runs without it and
+// writes go2rtc's config from the configured Printers; while go2rtc runs, it
+// changes only the affected Printer's stream through go2rtc's streams API, so
+// the other Printers' cameras keep playing. If go2rtc isn't installed the app runs without it and
 // the Control Page says the camera relay is unavailable.
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdir, rename, writeFile } from "node:fs/promises";
@@ -36,9 +37,19 @@ export function go2rtcConfig(printers: PrinterConfig[], options: Pick<CameraRela
     api: { listen: `${options.host}:${options.apiPort}`, origin: "*" },
     rtsp: { listen: "" },
     webrtc: { listen: `:${options.webrtcPort}` },
-    streams: Object.fromEntries(printers.map((p) => [p.id, cameraSource(p)])),
+    streams: streamsOf(printers),
   };
 }
+
+/** go2rtc's streams by name: one per Printer, named by its id. */
+type Streams = Record<string, string>;
+
+function streamsOf(printers: PrinterConfig[]): Streams {
+  return Object.fromEntries(printers.map((p) => [p.id, cameraSource(p)]));
+}
+
+/** How long to wait for a just-started go2rtc's API to listen. */
+const API_READY_MS = 3000;
 
 /** The X1C camera: RTSPS on port 322 with a self-signed certificate (`rtspx` skips verification). */
 function cameraSource(printer: PrinterConfig): string {
@@ -53,6 +64,8 @@ export class CameraRelay {
   private closed = false;
   /** Serialises config rewrites and restarts. */
   private queue: Promise<void> = Promise.resolve();
+  /** The streams go2rtc runs (as in its config file); null before its first launch. */
+  private running: Streams | null = null;
   state: CameraRelayState = { status: "starting", error: null };
 
   constructor(options: CameraRelayOptions, onChange: () => void) {
@@ -60,15 +73,63 @@ export class CameraRelay {
     this.onChange = onChange;
   }
 
-  /** Writes the config for these Printers and (re)starts go2rtc with it. */
+  /**
+   * Makes go2rtc run these Printers' cameras. While go2rtc runs, only the
+   * streams of added, changed or removed Printers change, through its streams
+   * API, so every other Printer's camera keeps playing; the config file is
+   * rewritten to match, for go2rtc's next launch. Otherwise (first call, or the
+   * API doesn't answer) go2rtc is (re)started with the rewritten config.
+   */
   apply(printers: PrinterConfig[]): Promise<void> {
     this.queue = this.queue.then(async () => {
       if (this.closed) return;
+      const streams = streamsOf(printers);
+      if (this.child && this.running) {
+        try {
+          await this.changeStreams(this.running, streams);
+          this.running = streams;
+          await this.writeConfig(printers);
+          return;
+        } catch (error) {
+          console.warn(`go2rtc's streams API failed (${(error as Error).message}); restarting go2rtc`);
+        }
+      }
       await this.writeConfig(printers);
       await this.stopChild();
-      if (!this.closed) this.startChild();
+      if (this.closed) return;
+      this.running = streams;
+      this.startChild();
     });
     return this.queue;
+  }
+
+  /** Removes the streams that went or changed, then adds the new and changed ones. */
+  private async changeStreams(from: Streams, to: Streams): Promise<void> {
+    for (const [name, source] of Object.entries(from)) {
+      if (to[name] !== source) await this.streamsApi("DELETE", new URLSearchParams({ src: name }));
+    }
+    for (const [name, source] of Object.entries(to)) {
+      if (from[name] !== source) await this.streamsApi("PUT", new URLSearchParams({ name, src: source }));
+    }
+  }
+
+  /** One call to go2rtc's streams API; retries briefly while a just-started go2rtc isn't listening yet. */
+  private async streamsApi(method: "PUT" | "DELETE", query: URLSearchParams): Promise<void> {
+    const host = this.options.host === "0.0.0.0" || this.options.host === "::" ? "127.0.0.1" : this.options.host;
+    const url = `http://${host.includes(":") ? `[${host}]` : host}:${this.options.apiPort}/api/streams?${query}`;
+    const deadline = Date.now() + API_READY_MS;
+    for (;;) {
+      try {
+        const res = await fetch(url, { method, signal: AbortSignal.timeout(5000) });
+        await res.arrayBuffer();
+        if (!res.ok) throw new Error(`${method} /api/streams: HTTP ${res.status}`);
+        return;
+      } catch (error) {
+        const refused = (error as { cause?: { code?: string } }).cause?.code === "ECONNREFUSED";
+        if (!refused || Date.now() > deadline || !this.child) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+    }
   }
 
   async close(): Promise<void> {

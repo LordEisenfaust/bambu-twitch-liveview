@@ -7,7 +7,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startApp, type App } from "../../src/app.ts";
 import type { Clock } from "../../src/clock.ts";
+import { createServer, type AddressInfo } from "node:net";
 import { FakeDesignPageSite } from "./fake-design-page-site.ts";
+
+/** A TCP port nothing listens on right now. */
+async function freePort(): Promise<number> {
+  const server = createServer();
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  return port;
+}
 
 /** A clock that only moves when the test moves it; due timers fire on `set` / `advance`. */
 export class FakeClock implements Clock {
@@ -60,6 +70,8 @@ export interface TestAppOptions {
 export interface TestApp {
   url: string;
   configDir: string;
+  /** The port of go2rtc's API, which is also the Scene's camera relay port. */
+  go2rtcApiPort: number;
   clock: FakeClock;
   designPageSite: FakeDesignPageSite;
   addPrinter(printer: NewPrinter): Promise<{ id: string; sceneUrl: string }>;
@@ -117,6 +129,8 @@ export async function startTestApp(options: TestAppOptions): Promise<TestApp> {
   const clock = options.clock ?? new FakeClock("2026-12-02T20:24:00Z");
   const streams: EventStream<unknown>[] = [];
   const designPageSite = options.designPageSite ?? (await FakeDesignPageSite.start());
+  // Test files run in parallel: each app gets its own go2rtc API port.
+  const go2rtcApiPort = await freePort();
   const app: App = await startApp({
     port: 0,
     host: "127.0.0.1",
@@ -129,7 +143,7 @@ export async function startTestApp(options: TestAppOptions): Promise<TestApp> {
     cameraRelay: {
       binary: options.go2rtcBinary ?? join(configDir, "no-go2rtc-here"),
       configPath: join(configDir, "go2rtc.yaml"),
-      apiPort: 1984,
+      apiPort: go2rtcApiPort,
       webrtcPort: 8555,
       restartMs: 100,
     },
@@ -144,6 +158,7 @@ export async function startTestApp(options: TestAppOptions): Promise<TestApp> {
   return {
     url: app.url,
     configDir,
+    go2rtcApiPort,
     clock,
     designPageSite,
     async addPrinter(printer) {

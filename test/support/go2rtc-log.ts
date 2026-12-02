@@ -7,9 +7,14 @@ export const FAKE_GO2RTC = fileURLToPath(new URL("./fake-go2rtc.mjs", import.met
 
 export interface Go2rtcEvent {
   pid: number;
-  event: "start" | "stop";
+  /** Launched, stopped, or a stream added / removed through its streams API. */
+  event: "start" | "stop" | "put" | "delete";
   config?: string;
   signal?: string;
+  /** The stream a `put` or `delete` changed. */
+  name?: string;
+  /** The source a `put` gave the stream. */
+  src?: string;
 }
 
 export class Go2rtcLog {
@@ -33,6 +38,11 @@ export class Go2rtcLog {
   async latestConfig(): Promise<any> {
     const start = (await this.events()).findLast((e) => e.event === "start");
     return start ? JSON.parse(start.config!) : undefined;
+  }
+
+  /** The config file as it is now, which go2rtc would read on its next launch. */
+  async configFile(): Promise<any> {
+    return JSON.parse(await readFile(this.configPath, "utf8"));
   }
 
   /** Polls until the recorded events match. */

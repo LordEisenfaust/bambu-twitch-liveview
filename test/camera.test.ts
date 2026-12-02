@@ -19,10 +19,34 @@ describe("Camera relay (go2rtc)", () => {
 
     const { id } = await app.addPrinter(X1C);
 
-    await go2rtc.waitFor((events) => events.some((e) => e.event === "start" && e.config!.includes(id)));
-    expect((await go2rtc.latestConfig()).streams).toEqual({
+    const events = await go2rtc.waitFor((events) => events.some((e) => e.event === "put" && e.name === id));
+    expect(events.find((e) => e.event === "put")!.src).toBe("rtspx://bblp:31415926@192.168.1.50:322/streaming/live/1");
+    expect((await go2rtc.configFile()).streams).toEqual({
       [id]: "rtspx://bblp:31415926@192.168.1.50:322/streaming/live/1",
     });
+  });
+
+  it("adding, editing and removing a Printer changes only its stream on the running go2rtc; other Printers' cameras keep running", async () => {
+    app = await startTestApp({ printerMqttPort: 1, go2rtcBinary: FAKE_GO2RTC });
+    const go2rtc = new Go2rtcLog(join(app.configDir, "go2rtc.yaml"));
+    await app.controlStates().waitFor((s) => s.cameraRelay.status === "running");
+    const a = await app.addPrinter(X1C);
+    const b = await app.addPrinter({ ...X1C, name: "X1C Two", ip: "192.168.1.51", serial: "00M09A350100124" });
+
+    expect(await app.editPrinter(a.id, { ...X1C, ip: "192.168.1.60" })).toBe(200);
+    expect(await app.removePrinter(b.id)).toBe(204);
+
+    const events = await go2rtc.waitFor((e) => e.some((x) => x.event === "delete" && x.name === b.id));
+    expect(events.map(({ event, name, src }) => ({ event, name, src }))).toEqual([
+      { event: "start", name: undefined, src: undefined },
+      { event: "put", name: a.id, src: "rtspx://bblp:31415926@192.168.1.50:322/streaming/live/1" },
+      { event: "put", name: b.id, src: "rtspx://bblp:31415926@192.168.1.51:322/streaming/live/1" },
+      { event: "delete", name: a.id, src: undefined },
+      { event: "put", name: a.id, src: "rtspx://bblp:31415926@192.168.1.60:322/streaming/live/1" },
+      { event: "delete", name: b.id, src: undefined },
+    ]);
+    // The config file stays in sync for go2rtc's next launch.
+    expect((await go2rtc.configFile()).streams).toEqual({ [a.id]: "rtspx://bblp:31415926@192.168.1.60:322/streaming/live/1" });
   });
 
   it("starting the app starts go2rtc with the remembered Printers; stopping the app stops it", async () => {
@@ -70,7 +94,7 @@ describe("Camera relay (go2rtc)", () => {
     const { id } = await app.addPrinter(X1C);
 
     const state = await app.sceneStates(id).waitFor((s) => s.camera !== null);
-    expect(state.camera).toEqual({ relayPort: 1984, stream: id });
+    expect(state.camera).toEqual({ relayPort: app.go2rtcApiPort, stream: id });
 
     await app.dispose();
     app = await startTestApp({ printerMqttPort: 1 });
