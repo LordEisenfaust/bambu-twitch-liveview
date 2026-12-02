@@ -20,7 +20,10 @@ export interface PrintJobTrackerOptions {
   lastFinished: FinishedPrintJob | null;
   /** Called when the last finished Print Job changes, e.g. to persist it. */
   onFinished(printJob: FinishedPrintJob): void;
-  /** Called when a Print Job starts, with the Printer's status at that moment. */
+  /**
+   * Called when a Print Job starts, with the Printer's status at that moment,
+   * and again if its name settles while it prepares (e.g. to read its plate preview).
+   */
   onStarted?(status: PrinterStatus): void;
   /** Called when what the tracker reports changes without a new report (the Done! timeout). */
   onChange(): void;
@@ -106,6 +109,9 @@ export class PrintJobTracker {
     const wasPrinting = isPrinting(previousState);
     const renamed = previousName !== null && name !== null && name !== previousName;
     if (isStarting(state) && !wasPrinting) this.start(status);
+    // While a print prepares, the Printer may still report the previous Print Job's
+    // name; the real name arriving then is the same Print Job, not a new one.
+    else if (isPrinting(state) && renamed && previousState === "preparing") this.options.onStarted?.(status);
     else if (isPrinting(state) && wasPrinting && renamed) this.start(status);
     if (state === previousState) return;
     if (state === "finished" && wasPrinting) this.finish(name);

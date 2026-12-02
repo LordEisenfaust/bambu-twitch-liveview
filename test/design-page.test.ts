@@ -85,6 +85,35 @@ describe("Design Page link and QR code", () => {
     expect(next.designPage).toBeNull();
   });
 
+  it("a stale Print Job name at PREPARE settling to the real one as the print starts is the same Print Job; the next Design Page stays", async () => {
+    const { id, scene } = await onlineScene();
+    await printer.report({ gcode_state: "IDLE", subtask_name: "old benchy" });
+    await scene.waitFor((s) => s.card === "idle");
+    await app.attachDesignPage(id, BENCHY);
+
+    await printer.report({ gcode_state: "PREPARE", subtask_name: "old benchy", mc_percent: 0 });
+    await scene.waitFor((s) => s.card === null && s.designPage?.url === BENCHY);
+    await printer.report({ gcode_state: "PREPARE", subtask_name: "cube" });
+    await printer.report({ gcode_state: "RUNNING", subtask_name: "cube", mc_percent: 1 });
+
+    const running = await scene.waitFor((s) => s.progress?.percent === 1);
+    expect(running).toMatchObject({ printJobName: "cube", designPage: { url: BENCHY } });
+  });
+
+  it("a stale name settling in the same report that switches PREPARE to RUNNING is the same Print Job", async () => {
+    const { id, scene } = await onlineScene();
+    await printer.report({ gcode_state: "IDLE", subtask_name: "old benchy" });
+    await scene.waitFor((s) => s.card === "idle");
+    await app.attachDesignPage(id, BENCHY);
+    await printer.report({ gcode_state: "PREPARE", mc_percent: 0 });
+    await scene.waitFor((s) => s.card === null && s.designPage?.url === BENCHY);
+
+    await printer.report({ gcode_state: "RUNNING", subtask_name: "cube", mc_percent: 1 });
+
+    const running = await scene.waitFor((s) => s.progress?.percent === 1);
+    expect(running).toMatchObject({ printJobName: "cube", designPage: { url: BENCHY } });
+  });
+
   it("a new Print Job takes the Design Page pasted as next instead of keeping the previous one", async () => {
     const { id, scene } = await onlineScene();
     await startPrintJob(scene, "benchy");

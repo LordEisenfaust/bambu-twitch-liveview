@@ -68,6 +68,19 @@ describe("Plate preview fallback", () => {
     expect(printer.downloads).toEqual(["/cache/benchy.gcode.3mf", "/cache/cube.gcode.3mf"]);
   });
 
+  it("a stale Print Job name at PREPARE: the preview is read again once the real name arrives", async () => {
+    const { scene } = await onlineScene();
+    printer.files.set("/cache/benchy.gcode.3mf", zip({ "Metadata/plate_1.png": PLATE_1_PNG }));
+
+    await printer.report({ gcode_state: "PREPARE", subtask_name: "old cube", mc_percent: 0 });
+    await scene.waitFor((s) => s.printJobName === "old cube");
+    await printer.report({ gcode_state: "RUNNING", subtask_name: "benchy", mc_percent: 1 });
+
+    const state = await scene.waitFor((s) => !!s.platePreview);
+    expect(state.printJobName).toBe("benchy");
+    expect((await image(state.platePreview)).body).toEqual(PLATE_1_PNG);
+  });
+
   it("the previous Print Job's preview goes when a new Print Job starts whose preview can't be read", async () => {
     const { scene } = await onlineScene();
     printer.files.set("/cache/benchy.gcode.3mf", zip({ "Metadata/plate_1.png": PLATE_1_PNG }));
