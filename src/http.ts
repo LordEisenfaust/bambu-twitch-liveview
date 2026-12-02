@@ -12,6 +12,18 @@ export async function page(res: ServerResponse, file: string): Promise<void> {
   res.end(html);
 }
 
+const FONT_FILE = /^[a-z0-9-]+\.woff2$/;
+
+/** A font file the pages use, from `pages/fonts/`; false when there is no such font. */
+export async function font(res: ServerResponse, file: string): Promise<boolean> {
+  if (!FONT_FILE.test(file)) return false;
+  const data = await readFile(new URL(`./pages/fonts/${file}`, import.meta.url)).catch(() => null);
+  if (!data) return false;
+  res.writeHead(200, { "content-type": "font/woff2", "cache-control": "max-age=86400" });
+  res.end(data);
+  return true;
+}
+
 export function json(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { "content-type": "application/json" });
   res.end(JSON.stringify(body));
