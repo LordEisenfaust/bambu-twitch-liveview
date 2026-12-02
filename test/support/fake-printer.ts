@@ -16,6 +16,8 @@ export interface FakePrinterOptions {
   status?: PrintReport;
   /** Listen on this port, e.g. to bring a stopped Printer back; random by default. */
   port?: number;
+  /** Loopback address to listen on, e.g. 127.0.0.2 for a second Printer on the same port; 127.0.0.1 by default. */
+  host?: string;
 }
 
 let certPromise: Promise<{ key: string; cert: string }> | undefined;
@@ -38,6 +40,7 @@ export class FakePrinter {
   private readonly clients = new Set<Client>();
   private status: PrintReport;
   private readonly requestedPort: number;
+  readonly host: string;
   private broker!: Aedes;
   private server!: Server;
 
@@ -46,6 +49,7 @@ export class FakePrinter {
     this.accessCode = options.accessCode ?? "12345678";
     this.status = { ...options.status };
     this.requestedPort = options.port ?? 0;
+    this.host = options.host ?? "127.0.0.1";
   }
 
   static async start(options: FakePrinterOptions = {}): Promise<FakePrinter> {
@@ -62,6 +66,11 @@ export class FakePrinter {
   async report(delta: PrintReport): Promise<void> {
     Object.assign(this.status, delta);
     await this.publish({ print: { command: "push_status", ...delta } });
+  }
+
+  /** How many clients are connected to the Printer's broker right now. */
+  get connectedClients(): number {
+    return this.broker.connectedClients;
   }
 
   /** Drops every client connection but keeps listening, like a network blip. */
@@ -96,7 +105,7 @@ export class FakePrinter {
     });
     const { key, cert } = await testCert();
     this.server = createServer({ key, cert }, this.broker.handle as never);
-    await new Promise<void>((resolve) => this.server.listen(this.requestedPort, "127.0.0.1", resolve));
+    await new Promise<void>((resolve) => this.server.listen(this.requestedPort, this.host, resolve));
   }
 
   private publish(payload: unknown): Promise<void> {

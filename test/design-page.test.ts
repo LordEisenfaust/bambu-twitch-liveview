@@ -189,6 +189,64 @@ describe("Design Page link and QR code", () => {
     expect(restarted.lastFinishedPrintJob).toMatchObject({ name: "benchy", designPage: { url: BENCHY } });
   });
 
+  it("two Printers keep independent Design Pages", async () => {
+    printer = await FakePrinter.start({ serial: "00M09A350100001", accessCode: "11111111", host: "127.0.0.1" });
+    const second = await FakePrinter.start({ serial: "00M09A350100002", accessCode: "22222222", host: "127.0.0.2", port: printer.port });
+    try {
+      app = await startTestApp({ printerMqttPort: printer.port });
+      const a = await app.addPrinter({ name: "X1C", ip: "127.0.0.1", serial: printer.serial, accessCode: printer.accessCode });
+      const b = await app.addPrinter({ name: "X1C Two", ip: "127.0.0.2", serial: second.serial, accessCode: second.accessCode });
+      const sceneA = app.sceneStates(a.id);
+      const sceneB = app.sceneStates(b.id);
+      await startPrintJob(sceneA, "benchy");
+      await second.report({ gcode_state: "RUNNING", subtask_name: "vase", mc_percent: 5 });
+      await sceneB.waitFor((s) => s.progress?.percent === 5);
+
+      await app.attachDesignPage(a.id, BENCHY);
+      await app.attachDesignPage(b.id, "https://www.printables.com/model/1-vase");
+      await sceneA.waitFor((s) => s.designPage?.url === BENCHY);
+      await sceneB.waitFor((s) => s.designPage?.url === "https://www.printables.com/model/1-vase");
+      expect(sceneA.events.every((s) => s.designPage?.url !== "https://www.printables.com/model/1-vase")).toBe(true);
+
+      // A new Print Job on one Printer leaves the other's Design Page alone.
+      await second.report({ gcode_state: "RUNNING", subtask_name: "lamp", mc_percent: 1 });
+      expect((await sceneB.waitFor((s) => s.printJobName === "lamp")).designPage).toBeNull();
+      await printer.report({ mc_percent: 50 });
+      expect((await sceneA.waitFor((s) => s.progress?.percent === 50)).designPage).toMatchObject({ url: BENCHY });
+
+      // Removing one Printer's Design Page leaves the other's.
+      await app.removeDesignPage(a.id);
+      await sceneA.waitForNext((s) => s.designPage === null);
+      const [listedA, listedB] = await app.listPrinters();
+      expect(listedA!.designPage).toBeNull();
+      expect(listedB!.designPage).toBeNull();
+      await app.attachDesignPage(b.id, BENCHY);
+      expect((await app.listPrinters())[0]!.designPage).toBeNull();
+    } finally {
+      await app.dispose();
+      await second.stop();
+    }
+  });
+
+  it("removing a Printer drops its attached and next Design Pages", async () => {
+    const { id, scene } = await onlineScene();
+    await startPrintJob(scene, "benchy");
+    await app.attachDesignPage(id, BENCHY);
+    await printer.report({ gcode_state: "FAILED" });
+    await scene.waitFor((s) => s.card === "failed");
+    await app.attachDesignPage(id, "https://example.org/next");
+
+    expect(await app.removePrinter(id)).toBe(204);
+
+    expect((await app.attachDesignPage(id, BENCHY)).status).toBe(404);
+    const again = await app.addPrinter(X1C);
+    expect(again.id).toBe(id);
+    const [readded] = await app.listPrinters();
+    expect(readded).toMatchObject({ designPage: null, nextDesignPage: null });
+    const next = await startPrintJob(app.sceneStates(id), "cube");
+    expect(next.designPage).toBeNull();
+  });
+
   it("Printer idle after a cancelled Print Job shows the last finished Print Job's Design Page, not the cancelled one's", async () => {
     const { id, scene } = await onlineScene();
     await startPrintJob(scene, "benchy");

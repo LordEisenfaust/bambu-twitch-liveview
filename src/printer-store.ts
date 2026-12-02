@@ -57,6 +57,25 @@ export class PrinterStore {
     return saved;
   }
 
+  /** Changes a Printer's settings; its id, and so its Scene URL, stays the same. */
+  async update(id: string, change: NewPrinter): Promise<PrinterConfig | undefined> {
+    const index = this.printers.findIndex((p) => p.id === id);
+    if (index === -1) return undefined;
+    const saved = { ...change, id };
+    this.printers[index] = saved;
+    await this.save();
+    return saved;
+  }
+
+  async remove(id: string): Promise<boolean> {
+    const before = this.printers.length;
+    this.printers = this.printers.filter((p) => p.id !== id);
+    if (this.printers.length === before) return false;
+    delete this.lastFinishedPrintJobs[id];
+    await this.save();
+    return true;
+  }
+
   lastFinishedPrintJob(printerId: string): FinishedPrintJob | null {
     return this.lastFinishedPrintJobs[printerId] ?? null;
   }

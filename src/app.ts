@@ -79,36 +79,48 @@ export async function startApp(options: AppOptions): Promise<App> {
     for (const res of sceneStreams.get(printer.id) ?? []) send(res, sceneOf(printer));
   };
 
+  /** Connects to the Printer with its current settings, replacing any earlier connection to it. */
   const connect = (printer: PrinterConfig) => {
+    // Broadcasts with the Printer's current settings; a removed Printer has no Scene left.
     const broadcast = () => {
-      broadcastScene(printer);
+      const current = store.get(printer.id);
+      if (!current) return;
+      broadcastScene(current);
       broadcastControlState();
     };
-    const jobs = new PrintJobTracker({
-      clock: options.clock,
-      doneMs: options.doneCardMs ?? 2 * 60_000,
-      lastFinished: store.lastFinishedPrintJob(printer.id),
-      onFinished: (job) => {
-        store.setLastFinishedPrintJob(printer.id, job).catch((error) => {
-          console.error(`Can't save the last finished Print Job of ${printer.id}:`, error);
-        });
-      },
-      onChange: broadcast,
-    });
-    printJobs.set(printer.id, jobs);
-    connections.set(
-      printer.id,
-      new PrinterConnection(printer, {
-        port: options.printerMqttPort,
+    // An edited Printer keeps its Print Job tracking; only the connection is replaced.
+    let jobs = printJobs.get(printer.id);
+    if (!jobs) {
+      jobs = new PrintJobTracker({
         clock: options.clock,
-        reconnectMs: options.printerReconnectMs,
-        maxReconnectMs: 60_000,
-        onChange: (state) => {
-          jobs.observe(state.status, printJobName(state.status));
-          broadcast();
+        doneMs: options.doneCardMs ?? 2 * 60_000,
+        lastFinished: store.lastFinishedPrintJob(printer.id),
+        onFinished: (job) => {
+          if (!store.get(printer.id)) return;
+          store.setLastFinishedPrintJob(printer.id, job).catch((error) => {
+            console.error(`Can't save the last finished Print Job of ${printer.id}:`, error);
+          });
         },
-      }),
-    );
+        onChange: broadcast,
+      });
+      printJobs.set(printer.id, jobs);
+    }
+    const tracker = jobs;
+    const previous = connections.get(printer.id);
+    const connection: PrinterConnection = new PrinterConnection(printer, {
+      port: options.printerMqttPort,
+      clock: options.clock,
+      reconnectMs: options.printerReconnectMs,
+      maxReconnectMs: 60_000,
+      onChange: (state) => {
+        // A replaced or closed connection no longer speaks for the Printer.
+        if (connections.get(printer.id) !== connection) return;
+        tracker.observe(state.status, printJobName(state.status));
+        broadcast();
+      },
+    });
+    connections.set(printer.id, connection);
+    void previous?.close();
   };
   for (const printer of store.list()) connect(printer);
 
@@ -168,6 +180,39 @@ export async function startApp(options: AppOptions): Promise<App> {
       if (!jobs) return json(res, 404, { error: "No such Printer" });
       jobs.attach(null);
       return json(res, 200, {});
+    }
+    if (req.method === "PUT" && (m = path.match(/^\/api\/printers\/([^/]+)$/))) {
+      const current = store.get(decodeURIComponent(m[1]!));
+      if (!current) return json(res, 404, { error: "No such Printer" });
+      const body = (await readJson(req)) as Record<string, unknown>;
+      // The Control Page never sees access codes; an empty one keeps the current code.
+      const accessCode = typeof body?.accessCode === "string" && body.accessCode.trim() ? body.accessCode : current.accessCode;
+      const printer = (await store.update(current.id, parseNewPrinter({ ...body, accessCode })))!;
+      connect(printer);
+      await cameraRelay.apply(store.list());
+      broadcastScene(printer);
+      broadcastControlState();
+      return json(res, 200, { id: printer.id, sceneUrl: `${url}/scene/${printer.id}` });
+    }
+    if (req.method === "DELETE" && (m = path.match(/^\/api\/printers\/([^/]+)$/))) {
+      const printer = store.get(decodeURIComponent(m[1]!));
+      if (!printer) return json(res, 404, { error: "No such Printer" });
+      await store.remove(printer.id);
+      const connection = connections.get(printer.id);
+      connections.delete(printer.id);
+      printJobs.get(printer.id)?.close();
+      printJobs.delete(printer.id);
+      await connection?.close();
+      await cameraRelay.apply(store.list());
+      // Tell open Scenes the Printer is gone, then close their streams; the Scene URL now 404s.
+      for (const scene of sceneStreams.get(printer.id) ?? []) {
+        send(scene, { printer: { id: printer.id, name: printer.name }, removed: true });
+        scene.end();
+      }
+      sceneStreams.delete(printer.id);
+      broadcastControlState();
+      res.writeHead(204).end();
+      return;
     }
     if (req.method === "GET" && path === "/") return page(res, "control.html");
     if (req.method === "GET" && (m = path.match(/^\/scene\/([^/]+)$/))) {

@@ -11,7 +11,7 @@ npm install   # once
 npm start     # starts the app; open the printed Control Page URL
 ```
 
-On the Control Page, add a Printer (name, IP address, serial number, LAN access code). Copy its Scene URL into OBS as a 1920×1080 Browser Source.
+On the Control Page, add a Printer (name, IP address, serial number, LAN access code). Copy its Scene URL into OBS as a 1920×1080 Browser Source. Each Printer gets its own Scene URL; edit or remove a Printer on the Control Page and the app follows without a restart (leave the access code empty when editing to keep the current one). The Control Page also works as an OBS Custom Browser Dock.
 
 ### Camera (go2rtc)
 
