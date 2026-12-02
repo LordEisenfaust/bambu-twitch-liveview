@@ -3,6 +3,7 @@
 import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
+import { CameraRelay, type CameraRelayOptions, type CameraRelayState } from "./camera-relay.ts";
 import type { Clock } from "./clock.ts";
 import { PrinterConnection, type Connection } from "./printer-connection.ts";
 import { PrinterStore, type NewPrinter, type PrinterConfig } from "./printer-store.ts";
@@ -16,6 +17,7 @@ export interface AppOptions {
   /** Port of the Printers' local MQTT broker; 8883 on a real Printer. */
   printerMqttPort: number;
   printerReconnectMs: number;
+  cameraRelay: Omit<CameraRelayOptions, "host">;
 }
 
 export interface ControlState {
@@ -30,6 +32,13 @@ export interface ControlState {
     printJobName: string | null;
     progress: Progress | null;
   }>;
+  cameraRelay: CameraRelayState;
+}
+
+/** The Printer's camera as the Scene page plays it over WebRTC from go2rtc on the app's host. */
+export interface SceneCamera {
+  relayPort: number;
+  stream: string;
 }
 
 const CONTROL = "control";
@@ -44,8 +53,21 @@ export async function startApp(options: AppOptions): Promise<App> {
   const connections = new Map<string, PrinterConnection>();
   const sceneStreams = new Map<string, Set<ServerResponse>>();
   const controlStreams = new Map<string, Set<ServerResponse>>();
+  const cameraRelay = new CameraRelay({ ...options.cameraRelay, host: options.host }, () => {
+    for (const printer of store.list()) broadcastScene(printer);
+    broadcastControlState();
+  });
 
-  const sceneOf = (printer: PrinterConfig) => sceneState(printer, connections.get(printer.id)!.current, options.clock);
+  /** Where the Scene page plays the Printer's camera: its stream on go2rtc, if go2rtc is running. */
+  const cameraOf = (printer: PrinterConfig): SceneCamera | null =>
+    cameraRelay.state.status === "running" ? { relayPort: options.cameraRelay.apiPort, stream: printer.id } : null;
+  const sceneOf = (printer: PrinterConfig) => ({
+    ...sceneState(printer, connections.get(printer.id)!.current, options.clock),
+    camera: cameraOf(printer),
+  });
+  const broadcastScene = (printer: PrinterConfig) => {
+    for (const res of sceneStreams.get(printer.id) ?? []) send(res, sceneOf(printer));
+  };
 
   const connect = (printer: PrinterConfig) => {
     connections.set(
@@ -54,7 +76,7 @@ export async function startApp(options: AppOptions): Promise<App> {
         port: options.printerMqttPort,
         reconnectMs: options.printerReconnectMs,
         onChange: () => {
-          for (const res of sceneStreams.get(printer.id) ?? []) send(res, sceneOf(printer));
+          broadcastScene(printer);
           broadcastControlState();
         },
       }),
@@ -79,6 +101,7 @@ export async function startApp(options: AppOptions): Promise<App> {
         progress: scene.progress,
       };
     }),
+    cameraRelay: cameraRelay.state,
   });
   const broadcastControlState = () => {
     for (const res of controlStreams.get(CONTROL) ?? []) send(res, controlState());
@@ -100,6 +123,7 @@ export async function startApp(options: AppOptions): Promise<App> {
     if (req.method === "POST" && path === "/api/printers") {
       const printer = await store.add(parseNewPrinter(await readJson(req)));
       connect(printer);
+      await cameraRelay.apply(store.list());
       broadcastControlState();
       return json(res, 201, { id: printer.id, sceneUrl: `${url}/scene/${printer.id}` });
     }
@@ -126,6 +150,7 @@ export async function startApp(options: AppOptions): Promise<App> {
 
   await new Promise<void>((resolve) => server.listen(options.port, options.host, resolve));
   const url = `http://${options.host}:${(server.address() as AddressInfo).port}`;
+  await cameraRelay.apply(store.list());
 
   return {
     url,
@@ -134,6 +159,7 @@ export async function startApp(options: AppOptions): Promise<App> {
         for (const res of streams) res.end();
       }
       await Promise.all([...connections.values()].map((c) => c.close()));
+      await cameraRelay.close();
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
     },

@@ -26,6 +26,8 @@ export interface TestAppOptions {
   clock?: FakeClock;
   /** Reuse a config dir to simulate an app restart. */
   configDir?: string;
+  /** The go2rtc binary to run; defaults to a path that doesn't exist (no camera relay). */
+  go2rtcBinary?: string;
 }
 
 export interface TestApp {
@@ -35,7 +37,7 @@ export interface TestApp {
   addPrinter(printer: NewPrinter): Promise<{ id: string; sceneUrl: string }>;
   listPrinters(): Promise<ControlPrinter[]>;
   sceneStates(printerId: string): EventStream<any>;
-  controlStates(): EventStream<{ printers: ControlPrinter[] }>;
+  controlStates(): EventStream<ControlState>;
   /** Stops the app; keeps the config dir for a restart. */
   stop(): Promise<void>;
   /** Stops the app and deletes its config dir. */
@@ -47,6 +49,11 @@ export interface NewPrinter {
   ip: string;
   serial: string;
   accessCode: string;
+}
+
+export interface ControlState {
+  printers: ControlPrinter[];
+  cameraRelay: { status: string; error: string | null };
 }
 
 export interface ControlPrinter {
@@ -71,6 +78,13 @@ export async function startTestApp(options: TestAppOptions): Promise<TestApp> {
     clock,
     printerMqttPort: options.printerMqttPort,
     printerReconnectMs: 100,
+    cameraRelay: {
+      binary: options.go2rtcBinary ?? join(configDir, "no-go2rtc-here"),
+      configPath: join(configDir, "go2rtc.yaml"),
+      apiPort: 1984,
+      webrtcPort: 8555,
+      restartMs: 100,
+    },
   });
 
   const stop = async () => {
@@ -101,7 +115,7 @@ export async function startTestApp(options: TestAppOptions): Promise<TestApp> {
       return stream;
     },
     controlStates() {
-      const stream = new EventStream<{ printers: ControlPrinter[] }>(`${app.url}/api/control/events`);
+      const stream = new EventStream<ControlState>(`${app.url}/api/control/events`);
       streams.push(stream as EventStream<unknown>);
       return stream;
     },

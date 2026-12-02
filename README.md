@@ -13,11 +13,23 @@ npm start     # starts the app; open the printed Control Page URL
 
 On the Control Page, add a Printer (name, IP address, serial number, LAN access code). Copy its Scene URL into OBS as a 1920×1080 Browser Source.
 
+### Camera (go2rtc)
+
+The camera is relayed inside the app by [go2rtc](https://github.com/AlexxIT/go2rtc) (`docs/adr/0002-camera-relayed-inside-the-app.md`). The app starts and stops go2rtc itself and writes its config (`go2rtc.yaml` next to the Printers' config file; it holds the access codes) from the configured Printers. Install go2rtc once:
+
+1. Download the binary for your system from the official releases: https://github.com/AlexxIT/go2rtc/releases (e.g. `go2rtc_win64.zip`, `go2rtc_linux_amd64`, `go2rtc_mac_arm64.zip`).
+2. Put it at `bin/go2rtc` (`bin/go2rtc.exe` on Windows) in this folder and make it executable (`chmod +x bin/go2rtc`), or put `go2rtc` on your `PATH`, or point `GO2RTC` at it.
+
+Without go2rtc the app still runs; the Control Page says the camera relay is unavailable and the Scene shows no camera. On the Printer, enable "LAN Only Liveview" (Settings › Network); the camera is read from `rtsps://<ip>:322/streaming/live/1`.
+
 Settings (environment variables):
 
 - `PORT`: port of the Control Page and Scenes (default `4242`)
-- `HOST`: address to listen on (default `127.0.0.1`)
+- `HOST`: address to listen on (default `127.0.0.1`); go2rtc's API listens on the same address
 - `CONFIG`: path of the config file holding the Printers (default `data/config.json`)
+- `GO2RTC`: path of the go2rtc binary (default `bin/go2rtc`, else `go2rtc` on the `PATH`)
+- `GO2RTC_PORT`: port of go2rtc's API, which the Scene uses for WebRTC signalling (default `1984`)
+- `GO2RTC_WEBRTC_PORT`: go2rtc's WebRTC media port (default `8555`)
 
 ## Tests
 
