@@ -3,6 +3,7 @@
 import type { Clock } from "./clock.ts";
 import type { DesignPage } from "./design-page.ts";
 import type { PrinterStatus } from "./printer-connection.ts";
+import { isPrinting, isStarting, printJobName, printJobState, type PrintJobState } from "./print-job-state.ts";
 
 export interface FinishedPrintJob {
   name: string | null;
@@ -17,20 +18,16 @@ export interface PrintJobTrackerOptions {
   /** How long the Done! card shows before the Scene turns to Printer idle. */
   doneMs: number;
   lastFinished: FinishedPrintJob | null;
-  /** Called when a Print Job finishes, e.g. to persist it. */
-  onFinished(job: FinishedPrintJob): void;
+  /** Called when the last finished Print Job changes, e.g. to persist it. */
+  onFinished(printJob: FinishedPrintJob): void;
   /** Called when a Print Job starts, with the Printer's status at that moment. */
   onStarted?(status: PrinterStatus): void;
   /** Called when what the tracker reports changes without a new report (the Done! timeout). */
   onChange(): void;
 }
 
-const PRINTING = new Set(["PREPARE", "SLICING", "RUNNING", "PAUSE"]);
-/** Printing states that begin a Print Job when entered from a non-printing state (IDLE / FINISH / FAILED). */
-const STARTING = new Set(["PREPARE", "RUNNING"]);
-
 export class PrintJobTracker {
-  private previousState: unknown = undefined;
+  private previousState: PrintJobState | null = null;
   private previousName: string | null = null;
   private current: DesignPage | null = null;
   private next: DesignPage | null = null;
@@ -98,24 +95,29 @@ export class PrintJobTracker {
   }
 
   /** Feeds the Printer's merged status after every report. */
-  observe(status: PrinterStatus, printJobName: string | null): void {
-    const state = status.gcode_state;
-    if (state === undefined) return;
+  observe(status: PrinterStatus): void {
+    const state = printJobState(status);
+    if (state === null) return;
+    const name = printJobName(status);
     const previousState = this.previousState;
     const previousName = this.previousName;
     this.previousState = state;
-    if (printJobName) this.previousName = printJobName;
-    const wasPrinting = PRINTING.has(previousState as string);
-    const renamed = previousName !== null && printJobName !== null && printJobName !== previousName;
-    if (STARTING.has(state as string) && !wasPrinting) this.start(status);
-    else if (PRINTING.has(state as string) && wasPrinting && renamed) this.start(status);
+    if (name) this.previousName = name;
+    const wasPrinting = isPrinting(previousState);
+    const renamed = previousName !== null && name !== null && name !== previousName;
+    if (isStarting(state) && !wasPrinting) this.start(status);
+    else if (isPrinting(state) && wasPrinting && renamed) this.start(status);
     if (state === previousState) return;
-    if (state === "FINISH" && wasPrinting) this.finish(printJobName);
-    else if (state !== "FINISH") this.endDone();
+    if (state === "finished" && wasPrinting) this.finish(name);
+    else if (state !== "finished") this.endDone();
+  }
+
+  close(): void {
+    this.cancelDoneTimer?.();
   }
 
   private get printing(): boolean {
-    return PRINTING.has(this.previousState as string);
+    return isPrinting(this.previousState);
   }
 
   /** A new Print Job: it takes the Design Page pasted as next, or none. */
@@ -123,10 +125,6 @@ export class PrintJobTracker {
     this.current = this.next;
     this.next = null;
     this.options.onStarted?.(status);
-  }
-
-  close(): void {
-    this.cancelDoneTimer?.();
   }
 
   private finish(name: string | null): void {

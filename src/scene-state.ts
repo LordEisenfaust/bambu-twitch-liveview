@@ -5,6 +5,7 @@ import { designPageView, slideshowOf, type DesignPage, type DesignPageView, type
 import type { PrinterConfig } from "./printer-store.ts";
 import type { Connection, PrinterConnectionState, PrinterStatus } from "./printer-connection.ts";
 import type { FinishedPrintJob } from "./print-jobs.ts";
+import { printJobName, printJobState } from "./print-job-state.ts";
 
 export interface Temperature {
   current: number;
@@ -50,7 +51,7 @@ export interface SceneState {
 }
 
 /** What Print Job tracking adds to a Printer's status. */
-export interface PrintJobs {
+export interface PrintJobTracking {
   showingDone: boolean;
   designPage: DesignPage | null;
   lastFinished: FinishedPrintJob | null;
@@ -59,13 +60,13 @@ export interface PrintJobs {
 export function sceneState(
   printer: PrinterConfig,
   live: PrinterConnectionState,
-  jobs: PrintJobs,
+  printJobs: PrintJobTracking,
   clock: Clock,
   platePreview: string | null = null,
 ): SceneState {
   const s = live.status;
-  const sceneCard = live.connection === "online" ? card(s, jobs) : "offline";
-  const designPage = sceneCard === "done" || sceneCard === "idle" ? (jobs.lastFinished?.designPage ?? null) : jobs.designPage;
+  const sceneCard = live.connection === "online" ? card(s, printJobs) : "offline";
+  const designPage = sceneCard === "done" || sceneCard === "idle" ? (printJobs.lastFinished?.designPage ?? null) : printJobs.designPage;
   const online = live.connection === "online";
   let progress: Progress | null = null;
   // Offline, the last numbers are stale: show none rather than frozen ones.
@@ -90,29 +91,23 @@ export function sceneState(
     designPage: designPageView(designPage),
     slideshow: slideshowOf(designPage),
     platePreview,
-    lastFinishedPrintJob: jobs.lastFinished,
+    lastFinishedPrintJob: printJobs.lastFinished,
   };
 }
 
-function card(s: PrinterStatus, jobs: PrintJobs): SceneCard {
-  switch (s.gcode_state) {
-    case "FINISH":
-      return jobs.showingDone ? "done" : "idle";
-    case "PAUSE":
+function card(s: PrinterStatus, printJobs: PrintJobTracking): SceneCard {
+  switch (printJobState(s)) {
+    case "finished":
+      return printJobs.showingDone ? "done" : "idle";
+    case "paused":
       return "paused";
-    case "FAILED":
+    case "failed":
       return "failed";
-    case "IDLE":
+    case "idle":
       return "idle";
     default:
       return null;
   }
-}
-
-export function printJobName(s: PrinterStatus): string | null {
-  if (typeof s.subtask_name === "string" && s.subtask_name) return s.subtask_name;
-  if (typeof s.gcode_file === "string" && s.gcode_file) return s.gcode_file.split("/").pop() ?? null;
-  return null;
 }
 
 function num(value: unknown): number {
