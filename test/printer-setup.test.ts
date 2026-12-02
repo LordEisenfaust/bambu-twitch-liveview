@@ -52,7 +52,7 @@ describe("Setting up a Printer on the Control Page", () => {
 
     const state = await app.controlStates().waitFor((s) => s.printers[0]?.error !== null);
     expect(state.printers[0]).toMatchObject({ connection: "offline" });
-    expect(state.printers[0]!.error).toMatch(/access code/i);
+    expect(state.printers[0]!.error).toMatch(/Zugangscode/);
   });
 
   it("a Printer that can't be reached is reported on the Control Page", async () => {
@@ -63,7 +63,7 @@ describe("Setting up a Printer on the Control Page", () => {
 
     const state = await app.controlStates().waitFor((s) => s.printers[0]?.error !== null);
     expect(state.printers[0]).toMatchObject({ connection: "offline" });
-    expect(state.printers[0]!.error).toMatch(/can't reach/i);
+    expect(state.printers[0]!.error).toMatch(/nicht erreichbar/);
   });
 
   it("a Printer with missing fields is rejected", async () => {
@@ -77,6 +77,19 @@ describe("Setting up a Printer on the Control Page", () => {
 
     expect(res.status).toBe(400);
     expect(await app.listPrinters()).toEqual([]);
+  });
+
+  it("a missing field is reported in German on the Control Page", async () => {
+    app = await startTestApp({ printerMqttPort: 1 });
+
+    const res = await fetch(`${app.url}/api/printers`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "X1C", ip: "127.0.0.1", serial: "S", accessCode: " " }),
+    });
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "LAN-Zugangscode fehlt." });
   });
 });
 

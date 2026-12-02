@@ -85,7 +85,7 @@ describe("Camera relay (go2rtc)", () => {
 
     const state = await app.controlStates().waitFor((s) => s.cameraRelay.status === "unavailable");
 
-    expect(state.cameraRelay.error).toMatch(/go2rtc not found/);
+    expect(state.cameraRelay.error).toMatch(/go2rtc nicht gefunden/);
     expect(await app.listPrinters()).toHaveLength(1);
   });
 

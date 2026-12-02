@@ -56,7 +56,7 @@ export class DesignPageFetches {
    */
   restored(page: DesignPage | null): void {
     if (page?.status !== "link-only" || !this.sources.sourceFor(page.url)) return;
-    this.unfinished.set(page, { status: "failed", error: "not fetched before the app restarted" });
+    this.unfinished.set(page, { status: "failed", error: "vor dem Neustart der App nicht mehr geladen" });
   }
 
   failed(page: DesignPage | null): boolean {
