@@ -8,16 +8,38 @@ import { join } from "node:path";
 import { startApp, type App } from "../../src/app.ts";
 import type { Clock } from "../../src/clock.ts";
 
+/** A clock that only moves when the test moves it; due timers fire on `set` / `advance`. */
 export class FakeClock implements Clock {
   private current: Date;
+  private timers: Array<{ at: number; callback: () => void }> = [];
   constructor(iso: string) {
     this.current = new Date(iso);
   }
   now(): Date {
     return new Date(this.current);
   }
+  after(ms: number, callback: () => void): () => void {
+    const timer = { at: this.current.getTime() + ms, callback };
+    this.timers.push(timer);
+    return () => {
+      this.timers = this.timers.filter((t) => t !== timer);
+    };
+  }
   set(iso: string): void {
-    this.current = new Date(iso);
+    this.moveTo(new Date(iso).getTime());
+  }
+  advance(ms: number): void {
+    this.moveTo(this.current.getTime() + ms);
+  }
+  private moveTo(time: number): void {
+    for (;;) {
+      const due = this.timers.filter((t) => t.at <= time).sort((a, b) => a.at - b.at)[0];
+      if (!due) break;
+      this.timers = this.timers.filter((t) => t !== due);
+      this.current = new Date(due.at);
+      due.callback();
+    }
+    this.current = new Date(time);
   }
 }
 
@@ -81,7 +103,7 @@ export async function startTestApp(options: TestAppOptions): Promise<TestApp> {
     configPath: join(configDir, "config.json"),
     clock,
     printerMqttPort: options.printerMqttPort,
-    printerReconnectMs: 100,
+    printerReconnectMs: 1000,
     cameraRelay: {
       binary: options.go2rtcBinary ?? join(configDir, "no-go2rtc-here"),
       configPath: join(configDir, "go2rtc.yaml"),
@@ -160,10 +182,19 @@ export class EventStream<T> {
   }
 
   /** Resolves with the first event (already received or future) matching the predicate. */
-  async waitFor(predicate: (event: T) => boolean, timeoutMs = 5000): Promise<T> {
+  waitFor(predicate: (event: T) => boolean, timeoutMs = 5000): Promise<T> {
+    return this.waitFrom(0, predicate, timeoutMs);
+  }
+
+  /** Like `waitFor`, but only considers events that arrive from now on. */
+  waitForNext(predicate: (event: T) => boolean, timeoutMs = 5000): Promise<T> {
+    return this.waitFrom(this.events.length, predicate, timeoutMs);
+  }
+
+  private async waitFrom(start: number, predicate: (event: T) => boolean, timeoutMs: number): Promise<T> {
     const deadline = Date.now() + timeoutMs;
     for (;;) {
-      const found = this.events.find(predicate);
+      const found = this.events.slice(start).find(predicate);
       if (found !== undefined) return found;
       const left = deadline - Date.now();
       if (left <= 0) {

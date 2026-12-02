@@ -7,7 +7,8 @@ import { CameraRelay, type CameraRelayOptions, type CameraRelayState } from "./c
 import type { Clock } from "./clock.ts";
 import { PrinterConnection, type Connection } from "./printer-connection.ts";
 import { PrinterStore, type NewPrinter, type PrinterConfig } from "./printer-store.ts";
-import { sceneState, type Progress } from "./scene-state.ts";
+import { PrintJobTracker } from "./print-jobs.ts";
+import { printJobName, sceneState, type Progress } from "./scene-state.ts";
 
 export interface AppOptions {
   port: number;
@@ -16,7 +17,10 @@ export interface AppOptions {
   clock: Clock;
   /** Port of the Printers' local MQTT broker; 8883 on a real Printer. */
   printerMqttPort: number;
+  /** First reconnect delay after the Printer connection drops; doubles per failed attempt. */
   printerReconnectMs: number;
+  /** How long the Done! card shows before the Scene turns to Printer idle. */
+  doneCardMs?: number;
   cameraRelay: Omit<CameraRelayOptions, "host">;
 }
 
@@ -51,6 +55,7 @@ export interface App {
 export async function startApp(options: AppOptions): Promise<App> {
   const store = await PrinterStore.open(options.configPath);
   const connections = new Map<string, PrinterConnection>();
+  const printJobs = new Map<string, PrintJobTracker>();
   const sceneStreams = new Map<string, Set<ServerResponse>>();
   const controlStreams = new Map<string, Set<ServerResponse>>();
   const cameraRelay = new CameraRelay({ ...options.cameraRelay, host: options.host }, () => {
@@ -62,7 +67,7 @@ export async function startApp(options: AppOptions): Promise<App> {
   const cameraOf = (printer: PrinterConfig): SceneCamera | null =>
     cameraRelay.state.status === "running" ? { relayPort: options.cameraRelay.apiPort, stream: printer.id } : null;
   const sceneOf = (printer: PrinterConfig) => ({
-    ...sceneState(printer, connections.get(printer.id)!.current, options.clock),
+    ...sceneState(printer, connections.get(printer.id)!.current, printJobs.get(printer.id)!, options.clock),
     camera: cameraOf(printer),
   });
   const broadcastScene = (printer: PrinterConfig) => {
@@ -71,16 +76,42 @@ export async function startApp(options: AppOptions): Promise<App> {
 
   /** Connects to the Printer with its current settings, replacing any earlier connection to it. */
   const connect = (printer: PrinterConfig) => {
+    // Broadcasts with the Printer's current settings; a removed Printer has no Scene left.
+    const broadcast = () => {
+      const current = store.get(printer.id);
+      if (!current) return;
+      broadcastScene(current);
+      broadcastControlState();
+    };
+    // An edited Printer keeps its Print Job tracking; only the connection is replaced.
+    let jobs = printJobs.get(printer.id);
+    if (!jobs) {
+      jobs = new PrintJobTracker({
+        clock: options.clock,
+        doneMs: options.doneCardMs ?? 2 * 60_000,
+        lastFinished: store.lastFinishedPrintJob(printer.id),
+        onFinished: (job) => {
+          if (!store.get(printer.id)) return;
+          store.setLastFinishedPrintJob(printer.id, job).catch((error) => {
+            console.error(`Can't save the last finished Print Job of ${printer.id}:`, error);
+          });
+        },
+        onChange: broadcast,
+      });
+      printJobs.set(printer.id, jobs);
+    }
+    const tracker = jobs;
     const previous = connections.get(printer.id);
     const connection: PrinterConnection = new PrinterConnection(printer, {
       port: options.printerMqttPort,
+      clock: options.clock,
       reconnectMs: options.printerReconnectMs,
-      onChange: () => {
+      maxReconnectMs: 60_000,
+      onChange: (state) => {
         // A replaced or closed connection no longer speaks for the Printer.
-        const current = store.get(printer.id);
-        if (connections.get(printer.id) !== connection || !current) return;
-        broadcastScene(current);
-        broadcastControlState();
+        if (connections.get(printer.id) !== connection) return;
+        tracker.observe(state.status, printJobName(state.status));
+        broadcast();
       },
     });
     connections.set(printer.id, connection);
@@ -150,6 +181,8 @@ export async function startApp(options: AppOptions): Promise<App> {
       await store.remove(printer.id);
       const connection = connections.get(printer.id);
       connections.delete(printer.id);
+      printJobs.get(printer.id)?.close();
+      printJobs.delete(printer.id);
       await connection?.close();
       await cameraRelay.apply(store.list());
       // Tell open Scenes the Printer is gone, then close their streams; the Scene URL now 404s.
@@ -193,8 +226,10 @@ export async function startApp(options: AppOptions): Promise<App> {
       for (const streams of [...sceneStreams.values(), ...controlStreams.values()]) {
         for (const res of streams) res.end();
       }
+      for (const jobs of printJobs.values()) jobs.close();
       await Promise.all([...connections.values()].map((c) => c.close()));
       await cameraRelay.close();
+      await store.flush();
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
     },

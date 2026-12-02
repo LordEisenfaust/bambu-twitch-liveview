@@ -46,6 +46,13 @@ describe("Managing multiple Printers", () => {
     expect(sceneB.events.every((s) => s.printJobName !== "Benchy")).toBe(true);
     expect(a.sceneUrl).not.toBe(b.sceneUrl);
 
+    // A state card on one Printer stays off the other Printer's Scene.
+    await first.report({ gcode_state: "PAUSE" });
+    expect((await sceneA.waitFor((s) => s.card === "paused")).printJobName).toBe("Benchy");
+    await second.report({ mc_percent: 9 });
+    expect((await sceneB.waitFor((s) => s.progress?.percent === 9)).card).toBeNull();
+    expect(sceneB.events.every((s) => s.card !== "paused")).toBe(true);
+
     const listed = await control.waitFor((s) => s.printers[0]?.progress != null && s.printers[1]?.progress != null);
     expect(listed.printers).toEqual([
       expect.objectContaining({ id: a.id, sceneUrl: a.sceneUrl, connection: "online", printJobName: "Benchy", progress: expect.objectContaining({ percent: 63 }) }),

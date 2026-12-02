@@ -20,7 +20,7 @@ const app = await startApp({
   configPath,
   clock: systemClock,
   printerMqttPort: 8883,
-  printerReconnectMs: 5000,
+  printerReconnectMs: 1000,
   cameraRelay: {
     binary: go2rtcBinary(),
     configPath: join(dirname(configPath), "go2rtc.yaml"),
