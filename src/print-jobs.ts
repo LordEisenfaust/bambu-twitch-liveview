@@ -67,6 +67,29 @@ export class PrintJobTracker {
     this.options.onChange();
   }
 
+  /**
+   * Swaps a Design Page the tracker holds for a new version of it (once fetched),
+   * wherever it is held: current, next, or the last finished Print Job's.
+   * Does nothing if the Design Page was replaced or removed meanwhile.
+   */
+  replace(old: DesignPage, updated: DesignPage): void {
+    let changed = false;
+    if (this.current === old) {
+      this.current = updated;
+      changed = true;
+    }
+    if (this.next === old) {
+      this.next = updated;
+      changed = true;
+    }
+    if (this.finished && this.finished.designPage === old) {
+      this.finished = { ...this.finished, designPage: updated };
+      this.options.onFinished(this.finished);
+      changed = true;
+    }
+    if (changed) this.options.onChange();
+  }
+
   /** True while the Done! card for the Print Job that just finished is due. */
   get showingDone(): boolean {
     return this.options.clock.now().getTime() < this.doneUntil;

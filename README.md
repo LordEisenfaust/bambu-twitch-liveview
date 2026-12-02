@@ -30,12 +30,17 @@ Settings (environment variables):
 - `GO2RTC`: path of the go2rtc binary (default `bin/go2rtc`, else `go2rtc` on the `PATH`)
 - `GO2RTC_PORT`: port of go2rtc's API, which the Scene uses for WebRTC signalling (default `1984`)
 - `GO2RTC_WEBRTC_PORT`: go2rtc's WebRTC media port (default `8555`)
+- `MAKERWORLD_URL`: MakerWorld's base URL (default `https://makerworld.com`)
+
+### Design Page
+
+Paste the Design Page URL for a Printer's current (or next) Print Job on the Control Page. Any link gets a QR code and short URL in the Scene. A MakerWorld Design Page (`makerworld.com/…/models/<id>`) is also fetched once when pasted, and the Scene's middle panel becomes the Slideshow: the Design's images, title + designer, and likes / downloads / makes. MakerWorld has no public API and sits behind Cloudflare, so a fetch can be blocked; the Design Page then stays link only, and the Control Page shows why with a Retry button. Nothing about a failed fetch is shown on stream.
 
 ## Tests
 
 ```sh
-npm test            # scenario tests against a fake Printer
+npm test            # scenario tests against a fake Printer and a fake Design Page site
 npm run typecheck
 ```
 
-Tests start the real app in-process against a fake Printer (an in-process TLS MQTT broker speaking the Bambu LAN protocol, `test/support/fake-printer.ts`) and a fake clock. They drive only the Control Page API and the fake Printer, and assert on the Scene state stream (`test/support/test-app.ts`). Each test gets its own ports and a temp config dir, so tests run in parallel.
+Tests start the real app in-process against a fake Printer (an in-process TLS MQTT broker speaking the Bambu LAN protocol, `test/support/fake-printer.ts`), a fake Design Page site serving MakerWorld responses recorded from the real site (`test/support/fake-design-page-site.ts`, `test/fixtures/makerworld/`) and a fake clock. They drive only the Control Page API and the fake Printer, and assert on the Scene state stream (`test/support/test-app.ts`). Each test gets its own ports and a temp config dir, so tests run in parallel.

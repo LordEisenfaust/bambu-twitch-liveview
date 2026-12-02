@@ -1,20 +1,40 @@
 // Design Pages: a pasted URL attached to a Print Job, and how the Scene shows
-// it (QR code + short URL). Every Design Page is "link only" for now; a Design
-// Page source (MakerWorld, #3) later turns one into a "fetched" Design Page
-// with Slideshow data, keeping the same `url`.
+// it (QR code + short URL, and the Slideshow once fetched). A pasted URL is a
+// "link only" Design Page; a Design Page source (design-page-sources.ts) may
+// turn it into a "fetched" one with the Design's data, keeping the same `url`.
 import QRCode from "qrcode";
 
-/** A Design Page attached to a Print Job, as kept and persisted. */
-export interface DesignPage {
-  status: "link-only";
-  url: string;
+/** What a Design Page source fetches about a Design. */
+export interface Design {
+  title: string;
+  designer: string;
+  /** Image URLs on the site, cover first. */
+  images: string[];
+  likes: number;
+  downloads: number;
+  makes: number;
 }
 
+/** A Design Page attached to a Print Job, as kept and persisted. */
+export type DesignPage = { status: "link-only"; url: string } | { status: "fetched"; url: string; design: Design };
+
 /** A Design Page as the Scene shows it: QR code target, short URL text and the QR code itself. */
-export interface DesignPageView extends DesignPage {
+export interface DesignPageView {
+  status: DesignPage["status"];
+  url: string;
   shortUrl: string;
   /** The QR code for `url` as a standalone SVG document. */
   qrSvg: string;
+}
+
+/** One slide of the Slideshow, in the order the Scene cycles through them. */
+export type Slide =
+  | { type: "image"; url: string }
+  | { type: "title"; title: string; designer: string }
+  | { type: "stats"; likes: number; downloads: number; makes: number };
+
+export interface Slideshow {
+  slides: Slide[];
 }
 
 /** Turns a pasted URL into a link-only Design Page; throws for anything that isn't an http(s) URL. */
@@ -41,7 +61,20 @@ export function shortUrl(url: string): string {
 
 export function designPageView(page: DesignPage | null): DesignPageView | null {
   if (!page) return null;
-  return { ...page, shortUrl: shortUrl(page.url), qrSvg: qrSvg(page.url) };
+  return { status: page.status, url: page.url, shortUrl: shortUrl(page.url), qrSvg: qrSvg(page.url) };
+}
+
+/** The Slideshow for a fetched Design Page: its images, then title + designer, then stats. Null otherwise. */
+export function slideshowOf(page: DesignPage | null): Slideshow | null {
+  if (page?.status !== "fetched") return null;
+  const { design } = page;
+  return {
+    slides: [
+      ...design.images.map((url): Slide => ({ type: "image", url })),
+      { type: "title", title: design.title, designer: design.designer },
+      { type: "stats", likes: design.likes, downloads: design.downloads, makes: design.makes },
+    ],
+  };
 }
 
 const qrCache = new Map<string, string>();

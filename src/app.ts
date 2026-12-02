@@ -5,7 +5,8 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { AddressInfo } from "node:net";
 import { CameraRelay, type CameraRelayOptions, type CameraRelayState } from "./camera-relay.ts";
 import type { Clock } from "./clock.ts";
-import { InvalidDesignPageUrl, parseDesignPage, shortUrl } from "./design-page.ts";
+import { InvalidDesignPageUrl, parseDesignPage, shortUrl, type DesignPage } from "./design-page.ts";
+import { DesignPageSources } from "./design-page-sources.ts";
 import { PrinterConnection, type Connection } from "./printer-connection.ts";
 import { PrinterStore, type NewPrinter, type PrinterConfig } from "./printer-store.ts";
 import { PrintJobTracker } from "./print-jobs.ts";
@@ -22,6 +23,8 @@ export interface AppOptions {
   printerReconnectMs: number;
   /** How long the Done! card shows before the Scene turns to Printer idle. */
   doneCardMs?: number;
+  /** MakerWorld's base URL; https://makerworld.com unless tests point it at a fake Design Page site. */
+  makerWorldUrl?: string;
   cameraRelay: Omit<CameraRelayOptions, "host">;
 }
 
@@ -37,12 +40,26 @@ export interface ControlState {
     printJobName: string | null;
     progress: Progress | null;
     /** The Design Page attached to the current Print Job. */
-    designPage: { url: string; shortUrl: string } | null;
+    designPage: ControlDesignPage | null;
     /** The Design Page pasted while no Print Job was running, for the next Print Job. */
-    nextDesignPage: { url: string; shortUrl: string } | null;
+    nextDesignPage: ControlDesignPage | null;
   }>;
   cameraRelay: CameraRelayState;
 }
+
+/** A Design Page as the Control Page shows it: what was fetched, or why the fetch failed. */
+export interface ControlDesignPage {
+  url: string;
+  shortUrl: string;
+  /** "not-fetched": no Design Page source for the URL's site, so it stays link only. */
+  fetch: "not-fetched" | "fetching" | "fetched" | "failed";
+  /** Why the fetch failed; shown only on the Control Page, never on stream. */
+  error: string | null;
+  title: string | null;
+  imageCount: number | null;
+}
+
+type FetchState = { status: "fetching" } | { status: "failed"; error: string };
 
 /** The Printer's camera as the Scene page plays it over WebRTC from go2rtc on the app's host. */
 export interface SceneCamera {
@@ -63,6 +80,9 @@ export async function startApp(options: AppOptions): Promise<App> {
   const printJobs = new Map<string, PrintJobTracker>();
   const sceneStreams = new Map<string, Set<ServerResponse>>();
   const controlStreams = new Map<string, Set<ServerResponse>>();
+  const sources = new DesignPageSources({ makerWorldUrl: options.makerWorldUrl ?? "https://makerworld.com" });
+  /** Fetches of link-only Design Pages in progress or failed; a fetched one replaces its link-only page. */
+  const fetches = new WeakMap<DesignPage, FetchState>();
   const cameraRelay = new CameraRelay({ ...options.cameraRelay, host: options.host }, () => {
     for (const printer of store.list()) broadcastScene(printer);
     broadcastControlState();
@@ -124,6 +144,38 @@ export async function startApp(options: AppOptions): Promise<App> {
   };
   for (const printer of store.list()) connect(printer);
 
+  /**
+   * Fetches a link-only Design Page's data once, if a Design Page source handles its site.
+   * On success the Print Job's Design Page becomes the fetched one; on failure it stays link only.
+   */
+  const fetchDesignPage = (printerId: string, page: DesignPage) => {
+    const source = page.status === "link-only" ? sources.sourceFor(page.url) : null;
+    if (!source) return;
+    fetches.set(page, { status: "fetching" });
+    source.fetch(new URL(page.url)).then(
+      (design) => {
+        fetches.delete(page);
+        printJobs.get(printerId)?.replace(page, { status: "fetched", url: page.url, design });
+      },
+      (error: unknown) => {
+        fetches.set(page, { status: "failed", error: (error as Error)?.message ?? String(error) });
+        broadcastControlState();
+      },
+    );
+  };
+  const controlDesignPage = (page: DesignPage | null): ControlDesignPage | null => {
+    if (!page) return null;
+    const fetching = fetches.get(page);
+    return {
+      url: page.url,
+      shortUrl: shortUrl(page.url),
+      fetch: page.status === "fetched" ? "fetched" : (fetching?.status ?? "not-fetched"),
+      error: fetching?.status === "failed" ? fetching.error : null,
+      title: page.status === "fetched" ? page.design.title : null,
+      imageCount: page.status === "fetched" ? page.design.images.length : null,
+    };
+  };
+
   /** What the Control Page shows; never contains access codes. */
   const controlState = (): ControlState => ({
     printers: store.list().map((printer) => {
@@ -139,8 +191,8 @@ export async function startApp(options: AppOptions): Promise<App> {
         error: live.error,
         printJobName: scene.printJobName,
         progress: scene.progress,
-        designPage: linkOf(printJobs.get(printer.id)!.designPage),
-        nextDesignPage: linkOf(printJobs.get(printer.id)!.nextDesignPage),
+        designPage: controlDesignPage(printJobs.get(printer.id)!.designPage),
+        nextDesignPage: controlDesignPage(printJobs.get(printer.id)!.nextDesignPage),
       };
     }),
     cameraRelay: cameraRelay.state,
@@ -172,7 +224,19 @@ export async function startApp(options: AppOptions): Promise<App> {
     if (req.method === "PUT" && (m = path.match(/^\/api\/printers\/([^/]+)\/design-page$/))) {
       const jobs = printJobs.get(decodeURIComponent(m[1]!));
       if (!jobs) return json(res, 404, { error: "No such Printer" });
-      jobs.attach(parseDesignPage(((await readJson(req)) as Record<string, unknown>)?.url));
+      const page = parseDesignPage(((await readJson(req)) as Record<string, unknown>)?.url);
+      fetchDesignPage(decodeURIComponent(m[1]!), page);
+      jobs.attach(page);
+      return json(res, 200, {});
+    }
+    if (req.method === "POST" && (m = path.match(/^\/api\/printers\/([^/]+)\/design-page\/retry$/))) {
+      const printerId = decodeURIComponent(m[1]!);
+      const jobs = printJobs.get(printerId);
+      if (!jobs) return json(res, 404, { error: "No such Printer" });
+      const failed = [jobs.designPage, jobs.nextDesignPage].filter((page) => page && fetches.get(page)?.status === "failed");
+      if (failed.length === 0) return json(res, 409, { error: "No failed Design Page fetch to retry" });
+      for (const page of failed) fetchDesignPage(printerId, page!);
+      broadcastControlState();
       return json(res, 200, {});
     }
     if (req.method === "DELETE" && (m = path.match(/^\/api\/printers\/([^/]+)\/design-page$/))) {
@@ -253,10 +317,6 @@ export async function startApp(options: AppOptions): Promise<App> {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     },
   };
-}
-
-function linkOf(page: { url: string } | null): { url: string; shortUrl: string } | null {
-  return page && { url: page.url, shortUrl: shortUrl(page.url) };
 }
 
 function openStream(res: ServerResponse, streams: Map<string, Set<ServerResponse>>, key: string): void {

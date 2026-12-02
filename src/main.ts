@@ -21,6 +21,7 @@ const app = await startApp({
   clock: systemClock,
   printerMqttPort: 8883,
   printerReconnectMs: 1000,
+  makerWorldUrl: process.env.MAKERWORLD_URL ?? "https://makerworld.com",
   cameraRelay: {
     binary: go2rtcBinary(),
     configPath: join(dirname(configPath), "go2rtc.yaml"),

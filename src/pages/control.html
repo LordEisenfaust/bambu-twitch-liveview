@@ -99,6 +99,7 @@
           <input name="url" placeholder="https://makerworld.com/…" autocomplete="off"></label>
         <div class="actions">
           <button data-submit-design-page>Attach</button>
+          <button type="button" class="secondary" data-retry-design-page="${esc(id)}" hidden>Retry fetch</button>
           <button type="button" class="secondary" data-remove-design-page="${esc(id)}" hidden>Remove Design Page</button>
         </div>
         <span class="form-error"></span>
@@ -108,9 +109,18 @@
   function renderDesignPage(section, p) {
     const link = (page) => `<a href="${esc(page.url)}" target="_blank" rel="noopener">${esc(page.shortUrl)}</a>`;
     const form = section.querySelector(".design-page");
+    // What was fetched, or why the fetch failed (only ever shown here, never on stream).
+    const fetched = (page) => ({
+      "not-fetched": `<div class="hint">Link only (no Slideshow for this site)</div>`,
+      fetching: `<div class="hint">Fetching…</div>`,
+      fetched: `<div class="hint">Fetched: ${esc(page.title)} · ${page.imageCount} image${page.imageCount === 1 ? "" : "s"}</div>`,
+      failed: `<div class="error">Couldn't fetch: ${esc(page.error)}. The Scene shows the link only.</div>`,
+    })[page.fetch] ?? "";
+    const failed = [p.designPage, p.nextDesignPage].some((page) => page?.fetch === "failed");
     form.querySelector(".design-page-status").innerHTML =
-      (p.designPage ? `<div>Design Page: ${link(p.designPage)}</div>` : "") +
-      (p.nextDesignPage ? `<div>Next Print Job's Design Page: ${link(p.nextDesignPage)}</div>` : "");
+      (p.designPage ? `<div>Design Page: ${link(p.designPage)}</div>${fetched(p.designPage)}` : "") +
+      (p.nextDesignPage ? `<div>Next Print Job's Design Page: ${link(p.nextDesignPage)}</div>${fetched(p.nextDesignPage)}` : "");
+    form.querySelector("[data-retry-design-page]").hidden = !failed;
     const has = Boolean(p.designPage || p.nextDesignPage);
     form.querySelector("[data-submit-design-page]").textContent = has ? "Replace" : "Attach";
     form.querySelector("[data-remove-design-page]").hidden = !has;
@@ -157,10 +167,15 @@
   }
 
   list.addEventListener("click", async (e) => {
-    const { copy, edit, remove, removeDesignPage } = e.target.dataset ?? {};
+    const { copy, edit, remove, removeDesignPage, retryDesignPage } = e.target.dataset ?? {};
     const section = e.target.closest("section");
     if (copy) navigator.clipboard?.writeText(copy);
     if (removeDesignPage) await designPageRequest(e.target.closest("form"), { method: "DELETE" });
+    if (retryDesignPage) {
+      const form = e.target.closest("form");
+      const res = await fetch(`/api/printers/${encodeURIComponent(form.dataset.printer)}/design-page/retry`, { method: "POST" });
+      form.querySelector(".form-error").textContent = res.ok ? "" : (await res.json()).error;
+    }
     if (edit && printers.has(edit)) openEdit(section, printers.get(edit));
     if (e.target.hasAttribute?.("data-cancel")) section.querySelector(".edit").innerHTML = "";
     if (remove && confirm(`Remove ${printers.get(remove)?.name ?? "this Printer"}? Its Scene URL stops working.`)) {

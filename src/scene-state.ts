@@ -1,7 +1,7 @@
 // The Scene state: everything a Printer's Scene page shows, computed on the
 // server so the page only renders it.
 import type { Clock } from "./clock.ts";
-import { designPageView, type DesignPage, type DesignPageView } from "./design-page.ts";
+import { designPageView, slideshowOf, type DesignPage, type DesignPageView, type Slideshow } from "./design-page.ts";
 import type { PrinterConfig } from "./printer-store.ts";
 import type { Connection, PrinterConnectionState, PrinterStatus } from "./printer-connection.ts";
 import type { FinishedPrintJob } from "./print-jobs.ts";
@@ -36,8 +36,11 @@ export interface SceneState {
    * On the Done! and Printer idle cards it is the last finished Print Job's.
    */
   designPage: DesignPageView | null;
-  /** The Slideshow for the middle panel; null until a Design Page is fetched (#3), and the panel shows the Print Job name. */
-  slideshow: null;
+  /**
+   * The Slideshow for the middle panel, from the same Design Page as `designPage`;
+   * null unless that Design Page was fetched, and the panel shows the Print Job name.
+   */
+  slideshow: Slideshow | null;
   /** For the idle card. */
   lastFinishedPrintJob: FinishedPrintJob | null;
 }
@@ -80,7 +83,7 @@ export function sceneState(
     printJobName: printJobName(s),
     progress,
     designPage: designPageView(designPage),
-    slideshow: null,
+    slideshow: slideshowOf(designPage),
     lastFinishedPrintJob: jobs.lastFinished,
   };
 }

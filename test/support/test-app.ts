@@ -1,12 +1,13 @@
 // Starts the real app in-process for a test: its own port, its own config file
 // in a temp dir, a fake clock, and the Printer MQTT port pointed at a fake
-// Printer. Tests talk to it only through the Control Page API and the
+// Printer, and MakerWorld pointed at a fake Design Page site. Tests talk to it only through the Control Page API and the
 // Scene state stream.
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startApp, type App } from "../../src/app.ts";
 import type { Clock } from "../../src/clock.ts";
+import { FakeDesignPageSite } from "./fake-design-page-site.ts";
 
 /** A clock that only moves when the test moves it; due timers fire on `set` / `advance`. */
 export class FakeClock implements Clock {
@@ -50,12 +51,15 @@ export interface TestAppOptions {
   configDir?: string;
   /** The go2rtc binary to run; defaults to a path that doesn't exist (no camera relay). */
   go2rtcBinary?: string;
+  /** The fake Design Page site standing in for MakerWorld; one of its own (blocking everything) unless given. */
+  designPageSite?: FakeDesignPageSite;
 }
 
 export interface TestApp {
   url: string;
   configDir: string;
   clock: FakeClock;
+  designPageSite: FakeDesignPageSite;
   addPrinter(printer: NewPrinter): Promise<{ id: string; sceneUrl: string }>;
   /** Edits a Printer; an empty or missing access code keeps the current one. Returns the HTTP status. */
   editPrinter(id: string, printer: Partial<NewPrinter>): Promise<number>;
@@ -66,6 +70,8 @@ export interface TestApp {
   attachDesignPage(printerId: string, url: string): Promise<Response>;
   /** Removes the Printer's Design Page on the Control Page. */
   removeDesignPage(printerId: string): Promise<Response>;
+  /** Retries the failed Design Page fetch on the Control Page. */
+  retryDesignPage(printerId: string): Promise<Response>;
   sceneStates(printerId: string): EventStream<any>;
   controlStates(): EventStream<ControlState>;
   /** Stops the app; keeps the config dir for a restart. */
@@ -101,6 +107,7 @@ export async function startTestApp(options: TestAppOptions): Promise<TestApp> {
   const configDir = options.configDir ?? (await mkdtemp(join(tmpdir(), "btl-test-")));
   const clock = options.clock ?? new FakeClock("2026-12-02T20:24:00Z");
   const streams: EventStream<unknown>[] = [];
+  const designPageSite = options.designPageSite ?? (await FakeDesignPageSite.start());
   const app: App = await startApp({
     port: 0,
     host: "127.0.0.1",
@@ -108,6 +115,7 @@ export async function startTestApp(options: TestAppOptions): Promise<TestApp> {
     clock,
     printerMqttPort: options.printerMqttPort,
     printerReconnectMs: 1000,
+    makerWorldUrl: designPageSite.url,
     cameraRelay: {
       binary: options.go2rtcBinary ?? join(configDir, "no-go2rtc-here"),
       configPath: join(configDir, "go2rtc.yaml"),
@@ -120,12 +128,14 @@ export async function startTestApp(options: TestAppOptions): Promise<TestApp> {
   const stop = async () => {
     for (const stream of streams) stream.close();
     await app.close();
+    if (!options.designPageSite) await designPageSite.stop();
   };
 
   return {
     url: app.url,
     configDir,
     clock,
+    designPageSite,
     async addPrinter(printer) {
       const res = await fetch(`${app.url}/api/printers`, {
         method: "POST",
@@ -162,6 +172,9 @@ export async function startTestApp(options: TestAppOptions): Promise<TestApp> {
     },
     removeDesignPage(printerId) {
       return fetch(`${app.url}/api/printers/${printerId}/design-page`, { method: "DELETE" });
+    },
+    retryDesignPage(printerId) {
+      return fetch(`${app.url}/api/printers/${printerId}/design-page/retry`, { method: "POST" });
     },
     sceneStates(printerId) {
       const stream = new EventStream<any>(`${app.url}/api/scenes/${printerId}/events`);
