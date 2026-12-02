@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { zip } from "./support/fake-ftps.ts";
 import { FakePrinter } from "./support/fake-printer.ts";
 import { FAKE_GO2RTC, Go2rtcLog } from "./support/go2rtc-log.ts";
 import { startTestApp, type TestApp } from "./support/test-app.ts";
@@ -127,6 +128,71 @@ describe("Managing multiple Printers", () => {
     expect(await app.editPrinter("nope", X1C)).toBe(404);
     expect(await app.editPrinter(id, { ...X1C, ip: "" })).toBe(400);
     expect(await app.listPrinters()).toEqual([expect.objectContaining({ id, ip: X1C.ip })]);
+  });
+
+  it("editing a Printer keeps its Design Pages and its last finished Print Job; only the connection is replaced", async () => {
+    const printer = await startPrinter({ serial: X1C.serial, accessCode: X1C.accessCode });
+    app = await startTestApp({ printerMqttPort: printer.port });
+    const { id } = await app.addPrinter(X1C);
+    const scene = app.sceneStates(id);
+    await scene.waitFor((s) => s.connection === "online");
+    await printer.report({ gcode_state: "RUNNING", subtask_name: "benchy", mc_percent: 50 });
+    await scene.waitFor((s) => s.printJobName === "benchy");
+    await app.attachDesignPage(id, "https://example.org/benchy");
+    await printer.report({ gcode_state: "FINISH", mc_percent: 100 });
+    await scene.waitFor((s) => s.card === "done" && s.designPage?.url === "https://example.org/benchy");
+    await app.attachDesignPage(id, "https://example.org/cube", "next");
+
+    expect(await app.editPrinter(id, { ...X1C, name: "X1C renamed" })).toBe(200);
+
+    // The snapshot after reconnecting says FINISH again: the same Print Job, still on Done!.
+    const edited = await scene.waitForNext((s) => s.printer.name === "X1C renamed" && s.card === "done");
+    expect(edited).toMatchObject({
+      card: "done",
+      printJobName: "benchy",
+      designPage: { url: "https://example.org/benchy" },
+      lastFinishedPrintJob: { name: "benchy" },
+    });
+    expect(await app.listPrinters()).toEqual([
+      expect.objectContaining({
+        name: "X1C renamed",
+        designPage: expect.objectContaining({ url: "https://example.org/benchy" }),
+        nextDesignPage: expect.objectContaining({ url: "https://example.org/cube" }),
+      }),
+    ]);
+  });
+
+  it("two Printers keep their plate previews and Design Page fetches apart", async () => {
+    // Both fake Printers listen on the same MQTT and FTPS ports, on two loopback addresses.
+    const first = await startPrinter({ serial: "00M09A350100001", accessCode: "11111111", host: "127.0.0.1" });
+    const second = await startPrinter({ serial: "00M09A350100002", accessCode: "22222222", host: "127.0.0.2", port: first.port, ftpsPort: first.ftpsPort });
+    const PLATE_A = Buffer.from("\x89PNG plate of A", "latin1");
+    const PLATE_B = Buffer.from("\x89PNG plate of B", "latin1");
+    first.files.set("/cache/benchy.gcode.3mf", zip({ "Metadata/plate_1.png": PLATE_A }));
+    second.files.set("/cache/vase.gcode.3mf", zip({ "Metadata/plate_1.png": PLATE_B }));
+    app = await startTestApp({ printerMqttPort: first.port, printerFtpsPort: first.ftpsPort });
+    const a = await app.addPrinter({ name: "X1C", ip: "127.0.0.1", serial: first.serial, accessCode: first.accessCode });
+    const b = await app.addPrinter({ name: "X1C Two", ip: "127.0.0.2", serial: second.serial, accessCode: second.accessCode });
+    const sceneA = app.sceneStates(a.id);
+    const sceneB = app.sceneStates(b.id);
+    await sceneA.waitFor((s) => s.connection === "online");
+    await sceneB.waitFor((s) => s.connection === "online");
+
+    await first.report({ gcode_state: "RUNNING", subtask_name: "benchy", mc_percent: 1 });
+    await second.report({ gcode_state: "RUNNING", subtask_name: "vase", mc_percent: 1 });
+
+    const png = async (path: string) => Buffer.from(await (await fetch(`${app!.url}${path}`)).arrayBuffer());
+    expect(await png((await sceneA.waitFor((s) => !!s.platePreview)).platePreview)).toEqual(PLATE_A);
+    expect(await png((await sceneB.waitFor((s) => !!s.platePreview)).platePreview)).toEqual(PLATE_B);
+
+    // A MakerWorld fetch fails (the test site blocks it) on one Printer; the other's link-only Design Page isn't affected.
+    await app.attachDesignPage(a.id, "https://makerworld.com/en/models/1400373-seed-starter");
+    await app.attachDesignPage(b.id, "https://www.printables.com/model/1-vase");
+    const control = app.controlStates();
+    const failed = await control.waitFor((c) => (c.printers[0]!.designPage as any)?.fetch === "failed");
+    expect(failed.printers[1]!.designPage).toMatchObject({ fetch: "not-fetched", error: null });
+    expect((await app.retryDesignPage(b.id)).status).toBe(409);
+    expect((await app.retryDesignPage(a.id)).status).toBe(200);
   });
 });
 

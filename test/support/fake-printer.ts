@@ -19,6 +19,8 @@ export interface FakePrinterOptions {
   port?: number;
   /** Loopback address to listen on, e.g. 127.0.0.2 for a second Printer on the same port; 127.0.0.1 by default. */
   host?: string;
+  /** Listen for FTPS on this port, e.g. the first Printer's, for a second Printer on another loopback address; random by default. */
+  ftpsPort?: number;
 }
 
 let certPromise: Promise<{ key: string; cert: string }> | undefined;
@@ -42,6 +44,7 @@ export class FakePrinter {
   private status: PrintReport;
   private readonly requestedPort: number;
   readonly host: string;
+  private readonly requestedFtpsPort: number | undefined;
   private broker!: Aedes;
   private server!: Server;
   private ftps!: FakeFtps;
@@ -56,6 +59,7 @@ export class FakePrinter {
     this.status = { ...options.status };
     this.requestedPort = options.port ?? 0;
     this.host = options.host ?? "127.0.0.1";
+    this.requestedFtpsPort = options.ftpsPort;
   }
 
   static async start(options: FakePrinterOptions = {}): Promise<FakePrinter> {
@@ -122,6 +126,7 @@ export class FakePrinter {
       key,
       cert,
       host: this.host,
+      port: this.requestedFtpsPort,
       accessCode: () => this.accessCode,
       files: this.files,
       downloads: this.downloads,

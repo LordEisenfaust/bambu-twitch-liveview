@@ -2,10 +2,9 @@
 // server so the page only renders it.
 import type { Clock } from "./clock.ts";
 import { designPageView, slideshowOf, type DesignPage, type DesignPageView, type Slideshow } from "./design-page.ts";
-import type { PrinterConfig } from "./printer-store.ts";
 import type { Connection, PrinterConnectionState, PrinterStatus } from "./printer-connection.ts";
 import type { FinishedPrintJob } from "./print-jobs.ts";
-import { printJobName, printJobState } from "./print-job-state.ts";
+import { printJobState } from "./print-job-state.ts";
 
 export interface Temperature {
   current: number;
@@ -53,60 +52,57 @@ export interface SceneState {
   lastFinishedPrintJob: FinishedPrintJob | null;
 }
 
-/** What Print Job tracking adds to a Printer's status. */
+/**
+ * The Print Job the Scene shows: the current one, or on Done! and Printer
+ * idle the last finished one. Its name, Design Page and plate preview always
+ * come from the same Print Job.
+ */
+export interface ShownPrintJob {
+  name: string | null;
+  designPage: DesignPage | null;
+  /** URL of its plate preview image; null when it couldn't be read (yet). */
+  platePreview: string | null;
+}
+
+/** What Print Job tracking adds to the Scene besides the shown Print Job. */
 export interface PrintJobTracking {
   showingDone: boolean;
-  /** True on Done! and Printer idle: the Scene shows the last finished Print Job, not the current one. */
-  showingLastFinished: boolean;
-  /** The Design Page the Scene shows (the last finished Print Job's while `showingLastFinished`). */
-  designPage: DesignPage | null;
   lastFinished: FinishedPrintJob | null;
 }
 
-/** URLs of the plate previews the app has read; null when it has none. */
-export interface PlatePreviewUrls {
-  current: string | null;
-  lastFinished: string | null;
-}
-
 export function sceneState(
-  printer: PrinterConfig,
+  printer: { id: string; name: string },
   live: PrinterConnectionState,
+  shown: ShownPrintJob,
   printJobs: PrintJobTracking,
   clock: Clock,
-  platePreviews: PlatePreviewUrls = { current: null, lastFinished: null },
 ): SceneState {
-  const s = live.status;
-  const sceneCard = live.connection === "online" ? card(s, printJobs) : "offline";
-  // The Done! and Printer idle cards show the last finished Print Job throughout,
-  // never a mix with a Print Job cancelled since.
-  const lastFinished = printJobs.showingLastFinished;
-  const designPage = printJobs.designPage;
-  const online = live.connection === "online";
-  let progress: Progress | null = null;
-  // Offline, the last numbers are stale: show none rather than frozen ones.
-  if (online && s.mc_percent !== undefined) {
-    const remainingMinutes = num(s.mc_remaining_time);
-    progress = {
-      percent: num(s.mc_percent),
-      layer: num(s.layer_num),
-      totalLayers: num(s.total_layer_num),
-      remainingMinutes,
-      finishAt: new Date(clock.now().getTime() + remainingMinutes * 60_000).toISOString(),
-      nozzle: { current: num(s.nozzle_temper), target: num(s.nozzle_target_temper) },
-      bed: { current: num(s.bed_temper), target: num(s.bed_target_temper) },
-    };
-  }
   return {
     printer: { id: printer.id, name: printer.name },
     connection: live.connection,
-    card: sceneCard,
-    printJobName: lastFinished ? (printJobs.lastFinished?.name ?? null) : printJobName(s),
-    progress,
-    designPage: designPageView(designPage),
-    slideshow: slideshowOf(designPage),
-    platePreview: lastFinished ? platePreviews.lastFinished : platePreviews.current,
+    card: live.connection === "online" ? card(live.status, printJobs) : "offline",
+    printJobName: shown.name,
+    progress: progressOf(live, clock),
+    designPage: designPageView(shown.designPage),
+    slideshow: slideshowOf(shown.designPage),
+    platePreview: shown.platePreview,
     lastFinishedPrintJob: printJobs.lastFinished,
+  };
+}
+
+/** The Print Job's progress; null before the Printer reports one, and while offline (the last numbers are stale). */
+export function progressOf(live: PrinterConnectionState, clock: Clock): Progress | null {
+  const s = live.status;
+  if (live.connection !== "online" || s.mc_percent === undefined) return null;
+  const remainingMinutes = num(s.mc_remaining_time);
+  return {
+    percent: num(s.mc_percent),
+    layer: num(s.layer_num),
+    totalLayers: num(s.total_layer_num),
+    remainingMinutes,
+    finishAt: new Date(clock.now().getTime() + remainingMinutes * 60_000).toISOString(),
+    nozzle: { current: num(s.nozzle_temper), target: num(s.nozzle_target_temper) },
+    bed: { current: num(s.bed_temper), target: num(s.bed_target_temper) },
   };
 }
 

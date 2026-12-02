@@ -5,21 +5,16 @@ import { fileURLToPath } from "node:url";
 import type { AddressInfo } from "node:net";
 import { CameraRelay, type CameraRelayOptions, type CameraRelayState } from "./camera-relay.ts";
 import type { Clock } from "./clock.ts";
-import { parseDesignPage, type DesignPage } from "./design-page.ts";
-import { DesignPageFetches, type ControlDesignPage } from "./design-page-fetches.ts";
+import { parseDesignPage } from "./design-page.ts";
 import { BadRequest, font, json, page, parseNewPrinter, readJson } from "./http.ts";
 import { Languages, REFERENCE_LANGUAGE, type LanguageChoice } from "./languages.ts";
-import { LivePrinters } from "./live-printers.ts";
 import { LiveStreams } from "./live-streams.ts";
-import { PlatePreviews } from "./plate-previews.ts";
-import { message, MessageError, type Message } from "./message.ts";
-import type { Connection } from "./printer-connection.ts";
+import { message, MessageError } from "./message.ts";
+import { Printers, type Printer, type PrinterRow } from "./printer.ts";
 import { PrinterStore, type PrinterConfig } from "./printer-store.ts";
-import { printJobState, type PrintJobState } from "./print-job-state.ts";
 import type { DesignPageTarget } from "./print-jobs.ts";
-import { sceneState, type Progress } from "./scene-state.ts";
 
-export type { ControlDesignPage } from "./design-page-fetches.ts";
+export type { ControlDesignPage } from "./printer.ts";
 
 export interface AppOptions {
   port: number;
@@ -42,24 +37,7 @@ export interface AppOptions {
 }
 
 export interface ControlState {
-  printers: Array<{
-    id: string;
-    name: string;
-    ip: string;
-    serial: string;
-    sceneUrl: string;
-    connection: Connection;
-    /** Why the Printer can't be reached. */
-    error: Message | null;
-    /** What the Printer last reported about its Print Job; null before its first report. */
-    printJobState: PrintJobState | null;
-    printJobName: string | null;
-    progress: Progress | null;
-    /** The Design Page the Scene shows: the current Print Job's, or on Done! / Printer idle the last finished one's. */
-    designPage: ControlDesignPage | null;
-    /** The Design Page pasted while no Print Job was running, for the next Print Job. */
-    nextDesignPage: ControlDesignPage | null;
-  }>;
+  printers: Array<PrinterRow & { sceneUrl: string }>;
   cameraRelay: CameraRelayState;
   language: { current: string; available: LanguageChoice[] };
 }
@@ -83,7 +61,7 @@ function parseTarget(value: unknown): DesignPageTarget | null {
 }
 
 /** Handles a request for one Printer, named by the route's first path segment. */
-type PrinterHandler = (req: IncomingMessage, res: ServerResponse, printer: PrinterConfig) => Promise<void> | void;
+type PrinterHandler = (req: IncomingMessage, res: ServerResponse, printer: Printer) => Promise<void> | void;
 
 export async function startApp(options: AppOptions): Promise<App> {
   const store = await PrinterStore.open(options.configPath);
@@ -91,27 +69,21 @@ export async function startApp(options: AppOptions): Promise<App> {
   /** The chosen Language, or English if none was chosen or its file is gone. */
   const language = () => (store.language && languages.has(store.language) ? store.language : REFERENCE_LANGUAGE);
   const streams = new LiveStreams();
-  const platePreviews = new PlatePreviews({ ftpsPort: options.printerFtpsPort }, (printerId) => broadcastScene(printerId));
-  const designPageFetches = new DesignPageFetches(
-    { makerWorldUrl: options.makerWorldUrl ?? "https://makerworld.com" },
-    () => broadcastControlState(),
-  );
-  const printers = new LivePrinters({
-    store,
-    clock: options.clock,
-    mqttPort: options.printerMqttPort,
-    reconnectMs: options.printerReconnectMs,
-    doneMs: options.doneCardMs ?? 2 * 60_000,
-    onChange: (printerId) => {
+  const printers = new Printers(
+    {
+      store,
+      clock: options.clock,
+      mqttPort: options.printerMqttPort,
+      ftpsPort: options.printerFtpsPort,
+      reconnectMs: options.printerReconnectMs,
+      doneMs: options.doneCardMs ?? 2 * 60_000,
+      makerWorldUrl: options.makerWorldUrl ?? "https://makerworld.com",
+    },
+    (printerId) => {
       broadcastScene(printerId);
       broadcastControlState();
     },
-    onPrintJobStarted: (printerId, status) => {
-      const printer = store.get(printerId);
-      if (printer) platePreviews.read(printer, status);
-    },
-    onPrintJobFinished: (printerId) => platePreviews.finished(printerId),
-  });
+  );
   const cameraRelay = new CameraRelay({ ...options.cameraRelay, host: options.host }, () => {
     for (const printer of store.list()) broadcastScene(printer.id);
     broadcastControlState();
@@ -121,14 +93,11 @@ export async function startApp(options: AppOptions): Promise<App> {
   /** Where the Scene page plays the Printer's camera: its stream on go2rtc, if go2rtc is running. */
   const cameraOf = (printer: PrinterConfig): SceneCamera | null =>
     cameraRelay.state.status === "running" ? { relayPort: options.cameraRelay.apiPort, stream: printer.id } : null;
-  const sceneOf = (printer: PrinterConfig) => {
-    const { live, printJobs } = printers.get(printer.id)!;
-    return {
-      ...sceneState(printer, live, printJobs, options.clock, platePreviews.urls(printer.id)),
-      camera: cameraOf(printer),
-      language: language(),
-    };
-  };
+  const sceneOf = (printer: PrinterConfig) => ({
+    ...printers.get(printer.id)!.scene(),
+    camera: cameraOf(printer),
+    language: language(),
+  });
   /** Broadcasts with the Printer's current settings; a removed Printer has no Scene left. */
   const broadcastScene = (printerId: string) => {
     const printer = store.get(printerId);
@@ -137,32 +106,11 @@ export async function startApp(options: AppOptions): Promise<App> {
 
   /** What the Control Page shows; never contains access codes. */
   const controlState = (): ControlState => ({
-    printers: store.list().map((printer) => {
-      const { live, printJobs } = printers.get(printer.id)!;
-      const scene = sceneOf(printer);
-      return {
-        id: printer.id,
-        name: printer.name,
-        ip: printer.ip,
-        serial: printer.serial,
-        sceneUrl: sceneUrl(printer),
-        connection: live.connection,
-        error: live.error,
-        printJobState: printJobState(live.status),
-        printJobName: scene.printJobName,
-        progress: scene.progress,
-        designPage: designPageFetches.view(printJobs.designPage),
-        nextDesignPage: designPageFetches.view(printJobs.nextDesignPage),
-      };
-    }),
+    printers: store.list().map((printer) => ({ ...printers.get(printer.id)!.controlRow(), sceneUrl: sceneUrl(printer) })),
     cameraRelay: cameraRelay.state,
     language: { current: language(), available: languages.choices() },
   });
   const broadcastControlState = () => streams.sendControl(controlState);
-
-  /** Fetches a pasted Design Page; once fetched, it replaces the link-only one wherever the Printer holds it. */
-  const fetchDesignPage = (printerId: string, page: DesignPage) =>
-    designPageFetches.fetch(page, (fetched) => printers.get(printerId)?.printJobs.replace(page, fetched));
 
   const printerRoutes: Array<{ method: string; path: RegExp; handle: PrinterHandler }> = [
     {
@@ -170,10 +118,7 @@ export async function startApp(options: AppOptions): Promise<App> {
       path: /^\/api\/printers\/([^/]+)\/design-page$/,
       async handle(req, res, printer) {
         const body = (await readJson(req)) as Record<string, unknown>;
-        const designPage = parseDesignPage(body?.url);
-        const target = parseTarget(body?.for);
-        fetchDesignPage(printer.id, designPage);
-        printers.get(printer.id)!.printJobs.attach(designPage, target);
+        printer.attachDesignPage(parseDesignPage(body?.url), parseTarget(body?.for));
         json(res, 200, {});
       },
     },
@@ -181,11 +126,7 @@ export async function startApp(options: AppOptions): Promise<App> {
       method: "POST",
       path: /^\/api\/printers\/([^/]+)\/design-page\/retry$/,
       handle(_req, res, printer) {
-        const { printJobs } = printers.get(printer.id)!;
-        const failed = [printJobs.designPage, printJobs.nextDesignPage].filter((p) => designPageFetches.failed(p));
-        if (failed.length === 0) return json(res, 409, { error: message("error.nothingToRetry") });
-        for (const designPage of failed) fetchDesignPage(printer.id, designPage!);
-        broadcastControlState();
+        if (!printer.retryDesignPages()) return json(res, 409, { error: message("error.nothingToRetry") });
         json(res, 200, {});
       },
     },
@@ -193,23 +134,20 @@ export async function startApp(options: AppOptions): Promise<App> {
       method: "DELETE",
       path: /^\/api\/printers\/([^/]+)\/design-page$/,
       handle(req, res, printer) {
-        const target = parseTarget(new URL(req.url ?? "/", "http://x").searchParams.get("for"));
-        printers.get(printer.id)!.printJobs.remove(target);
+        printer.removeDesignPage(parseTarget(new URL(req.url ?? "/", "http://x").searchParams.get("for")));
         json(res, 200, {});
       },
     },
     {
       method: "PUT",
       path: /^\/api\/printers\/([^/]+)$/,
-      async handle(req, res, current) {
+      async handle(req, res, { settings: current }) {
         const body = (await readJson(req)) as Record<string, unknown>;
         // The Control Page never sees access codes; an empty one keeps the current code.
         const accessCode = typeof body?.accessCode === "string" && body.accessCode.trim() ? body.accessCode : current.accessCode;
         const printer = (await store.update(current.id, parseNewPrinter({ ...body, accessCode })))!;
         printers.connect(printer);
         await cameraRelay.apply(store.list());
-        broadcastScene(printer.id);
-        broadcastControlState();
         json(res, 200, { id: printer.id, sceneUrl: sceneUrl(printer) });
       },
     },
@@ -218,11 +156,10 @@ export async function startApp(options: AppOptions): Promise<App> {
       path: /^\/api\/printers\/([^/]+)$/,
       async handle(_req, res, printer) {
         await store.remove(printer.id);
-        platePreviews.drop(printer.id);
         await printers.remove(printer.id);
         await cameraRelay.apply(store.list());
         // Tell open Scenes the Printer is gone, then close their streams; the Scene URL now 404s.
-        streams.endScenes(printer.id, { printer: { id: printer.id, name: printer.name }, removed: true });
+        streams.endScenes(printer.id, { printer: { id: printer.id, name: printer.settings.name }, removed: true });
         broadcastControlState();
         res.writeHead(204).end();
       },
@@ -231,7 +168,7 @@ export async function startApp(options: AppOptions): Promise<App> {
       method: "GET",
       path: /^\/api\/scenes\/([^/]+)\/plate-preview\.png$/,
       handle(req, res, printer) {
-        const png = platePreviews.png(printer.id, Number(new URL(req.url ?? "/", "http://x").searchParams.get("n")));
+        const png = printer.platePreviewPng(Number(new URL(req.url ?? "/", "http://x").searchParams.get("n")));
         if (!png) return json(res, 404, { error: message("error.noPlatePreview") });
         res.writeHead(200, { "content-type": "image/png", "cache-control": "no-cache" });
         res.end(png);
@@ -245,7 +182,7 @@ export async function startApp(options: AppOptions): Promise<App> {
     {
       method: "GET",
       path: /^\/api\/scenes\/([^/]+)\/events$/,
-      handle: (_req, res, printer) => streams.openScene(res, printer.id, sceneOf(printer)),
+      handle: (_req, res, printer) => streams.openScene(res, printer.id, sceneOf(printer.settings)),
     },
   ];
 
@@ -256,7 +193,6 @@ export async function startApp(options: AppOptions): Promise<App> {
       const printer = await store.add(parseNewPrinter(await readJson(req)));
       printers.connect(printer);
       await cameraRelay.apply(store.list());
-      broadcastControlState();
       return json(res, 201, { id: printer.id, sceneUrl: sceneUrl(printer) });
     }
     if (req.method === "GET" && path === "/") return page(res, "control.html");
@@ -283,7 +219,7 @@ export async function startApp(options: AppOptions): Promise<App> {
       if (!m) continue;
       const printer = store.get(decodeURIComponent(m[1]!));
       if (!printer) return json(res, 404, { error: message("error.noSuchPrinter") });
-      return handle(req, res, printer);
+      return handle(req, res, printers.get(printer.id)!);
     }
     json(res, 404, { error: message("error.notFound") });
   }
@@ -298,10 +234,7 @@ export async function startApp(options: AppOptions): Promise<App> {
     }
   });
 
-  for (const printer of store.list()) {
-    printers.connect(printer);
-    designPageFetches.restored(printers.get(printer.id)!.printJobs.lastFinished?.designPage ?? null);
-  }
+  for (const printer of store.list()) printers.connect(printer);
   await new Promise<void>((resolve) => server.listen(options.port, options.host, resolve));
   const url = `http://${options.host}:${(server.address() as AddressInfo).port}`;
   await cameraRelay.apply(store.list());
@@ -310,7 +243,6 @@ export async function startApp(options: AppOptions): Promise<App> {
     url,
     async close() {
       streams.close();
-      platePreviews.close();
       await printers.close();
       await cameraRelay.close();
       await store.flush();

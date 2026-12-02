@@ -9,6 +9,8 @@ export interface FakeFtpsOptions {
   key: string;
   cert: string;
   host: string;
+  /** Listen on this port, e.g. to share one with another fake Printer on another loopback address; random by default. */
+  port?: number;
   accessCode: () => string;
   /** The Printer's files by absolute path. */
   files: Map<string, Buffer>;
@@ -33,7 +35,7 @@ export class FakeFtps {
   async listen(): Promise<void> {
     const { key, cert } = this.options;
     this.server = createServer({ key, cert }, (socket) => this.session(socket));
-    await new Promise<void>((resolve) => this.server.listen(0, this.options.host, resolve));
+    await new Promise<void>((resolve) => this.server.listen(this.options.port ?? 0, this.options.host, resolve));
   }
 
   async stop(): Promise<void> {
