@@ -27,4 +27,18 @@ describe("pages", () => {
     expect(await res.text()).toContain("/api/scenes/");
     expect(unknown.status).toBe(404);
   });
+
+  it("serves the Scene's font files, and 404 for an unknown one", async () => {
+    app = await startTestApp({ printerMqttPort: 1 });
+
+    const res = await fetch(`${app.url}/fonts/geist-latin.woff2`);
+    const unknown = await fetch(`${app.url}/fonts/nope.woff2`);
+    const outside = await fetch(`${app.url}/fonts/..%2Fscene.html`);
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("font/woff2");
+    expect((await res.arrayBuffer()).byteLength).toBeGreaterThan(1000);
+    expect(unknown.status).toBe(404);
+    expect(outside.status).toBe(404);
+  });
 });

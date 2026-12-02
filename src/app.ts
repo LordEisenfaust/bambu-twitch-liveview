@@ -6,7 +6,7 @@ import { CameraRelay, type CameraRelayOptions, type CameraRelayState } from "./c
 import type { Clock } from "./clock.ts";
 import { InvalidDesignPageUrl, parseDesignPage, type DesignPage } from "./design-page.ts";
 import { DesignPageFetches, type ControlDesignPage } from "./design-page-fetches.ts";
-import { BadRequest, json, page, parseNewPrinter, readJson } from "./http.ts";
+import { BadRequest, font, json, page, parseNewPrinter, readJson } from "./http.ts";
 import { LivePrinters } from "./live-printers.ts";
 import { LiveStreams } from "./live-streams.ts";
 import { PlatePreviews } from "./plate-previews.ts";
@@ -245,6 +245,7 @@ export async function startApp(options: AppOptions): Promise<App> {
       return json(res, 201, { id: printer.id, sceneUrl: sceneUrl(printer) });
     }
     if (req.method === "GET" && path === "/") return page(res, "control.html");
+    if (req.method === "GET" && path.startsWith("/fonts/") && (await font(res, path.slice("/fonts/".length)))) return;
     if (req.method === "GET" && path === "/api/printers") return json(res, 200, controlState());
     if (req.method === "GET" && path === "/api/control/events") return streams.openControl(res, controlState());
     for (const { method, path: pattern, handle } of printerRoutes) {

@@ -1,107 +1,230 @@
 <!doctype html>
 <!--
   The Scene: one Printer's 1920x1080 page, added to OBS as a Browser Source.
-  Layout "A, Sidebar" (prototype/scene-layout). Colours and styling are placeholders.
+  Layout "A, Sidebar": camera on the left, the column on the right. On-stream text is German.
   It only renders the Scene state pushed by the server; EventSource reconnects by itself.
 -->
-<html lang="en">
+<html lang="de">
 <head>
 <meta charset="utf-8">
 <title>Scene</title>
 <style>
+  @font-face { font-family: "Geist"; font-weight: 100 900; font-display: block; src: url("/fonts/geist-latin.woff2") format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+  @font-face { font-family: "Geist"; font-weight: 100 900; font-display: block; src: url("/fonts/geist-latin-ext.woff2") format("woff2");
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+A720-A7FF; }
   :root {
-    --bg: #0b0d12; --panel: rgba(18, 21, 30, .86); --panel-solid: #141824; --line: rgba(255,255,255,.08);
-    --text: #f2f4f8; --muted: #9aa3b5; --accent: #22c55e; --accent2: #38bdf8;
+    --column: #08080a;      /* the right column */
+    --platter: #18181c;     /* the three panels in it */
+    --platter-raised: #232329;
+    --track: #2e2e35;
+    --text: #f5f5f7;
+    --muted: #a1a1aa;
+    --faint: #6e6e78;
+    --live: #4c9bff;        /* live progress only */
+    --paused: #ffcc4d;
+    --failed: #ff5f57;
+    --done: #3ddc84;
+    --offline: #a1a1aa;
+    --ease-out: cubic-bezier(.16, 1, .3, 1);
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--bg); color: var(--text); font-family: Inter, system-ui, sans-serif; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--column); color: var(--text);
+    font-family: Geist, system-ui, sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
   #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; }
-  .mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
-  .camera { position: absolute; left: 0; top: 0; width: 1340px; height: 1080px; background: #111; display: grid; place-items: center; color: #555b68; font-size: 26px; }
+  svg.icon { width: 1em; height: 1em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* Camera: edge to edge on the left. The placeholder sits under the video until frames arrive. */
+  .camera { position: absolute; left: 0; top: 0; width: 1340px; height: 1080px; background: #111114; display: grid; place-items: center; }
+  .camera-empty { display: flex; flex-direction: column; align-items: center; gap: 18px; color: var(--faint); font-size: 28px; font-weight: 500; }
+  .camera-empty svg { font-size: 64px; stroke-width: 1.5; }
   .camera video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-  .sidebar { position: absolute; left: 1340px; top: 0; width: 580px; height: 1080px; padding: 32px; display: flex; flex-direction: column; gap: 24px; background: var(--panel-solid); }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; }
-  .progress { padding: 28px; }
-  .label { color: var(--muted); font-size: 18px; text-transform: uppercase; letter-spacing: .12em; font-weight: 600; }
-  .head { display: flex; justify-content: space-between; align-items: center; font-size: 20px; color: var(--muted); }
-  .percent { font-size: 96px; font-weight: 800; margin: 14px 0 10px; }
-  .bar { height: 18px; background: rgba(255,255,255,.08); border-radius: 99px; overflow: hidden; }
-  .bar > div { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--accent2)); border-radius: 99px; transition: width .6s; }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 22px; font-size: 24px; }
-  .slideshow { flex: 1; padding: 28px; display: flex; flex-direction: column; justify-content: center; position: relative; overflow: hidden; }
+
+  .column { position: absolute; left: 1340px; top: 0; width: 580px; height: 1080px; padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+  .platter { background: var(--platter); border-radius: 32px; }
+
+  /* Progress */
+  .progress { padding: 26px 30px 30px; }
+  .progress-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; font-size: 22px; font-weight: 500; }
+  .status { display: inline-flex; align-items: center; gap: 10px; color: var(--text); }
+  .status[hidden] { display: none; }
+  .status svg { font-size: 24px; color: var(--status, var(--live)); }
+  .status svg.solid { fill: currentColor; stroke: none; }
+  .printer-name { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-left: auto; }
+  .percent { display: flex; align-items: baseline; font-size: 136px; font-weight: 600; letter-spacing: -.04em; line-height: 1; margin: 18px 0 22px; }
+  .percent small { font-size: 60px; font-weight: 500; color: var(--muted); letter-spacing: -.02em; margin-left: 6px; }
+  .bar { height: 14px; background: var(--track); border-radius: 99px; overflow: hidden; }
+  .bar > div { height: 100%; width: 0; background: var(--status, var(--live)); border-radius: 99px; transition: width .8s var(--ease-out); }
+  /* No Print Job numbers (Done!, Printer idle, offline): the dashes recede instead of shouting. */
+  .progress-empty { display: none; margin-top: 22px; }
+  .progress-empty strong { display: block; font-size: 48px; font-weight: 700; letter-spacing: -.025em; line-height: 1.1; }
+  .progress-empty span { display: block; font-size: 24px; font-weight: 500; color: var(--muted); margin-top: 10px; text-wrap: balance; }
+  .progress.empty .progress-empty { display: block; }
+  .progress.empty .percent, .progress.empty .bar, .progress.empty .when, .progress.empty .facts { display: none; }
+  .key { font-size: 19px; font-weight: 500; color: var(--muted); }
+  .when { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; margin-top: 26px; }
+  .when .value { font-size: 40px; font-weight: 600; letter-spacing: -.02em; line-height: 1.1; margin-top: 4px; white-space: nowrap; }
+  .when .finish { font-size: 60px; color: var(--text); }
+  .value small { font-size: .62em; font-weight: 500; color: var(--muted); letter-spacing: 0; }
+  .facts { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 20px; margin-top: 22px; padding-top: 22px; border-top: 2px solid var(--track); }
+  .facts .value { font-size: 30px; font-weight: 600; margin-top: 2px; white-space: nowrap; }
+
+  /* Middle panel: the Slideshow, else the plate preview and the Print Job name. */
+  .middle { flex: 1; min-height: 0; position: relative; overflow: hidden; }
   .slides { position: absolute; inset: 0; }
   .slides[hidden], .print-job-panel[hidden] { display: none; }
-  .slide { position: absolute; inset: 0; opacity: 0; transition: opacity .8s; display: grid; place-items: center; text-align: center; padding: 24px; background: var(--panel-solid); }
+  .slide { position: absolute; inset: 0; opacity: 0; transition: opacity .9s ease; display: grid; place-items: center; text-align: center; padding: 36px; background: var(--platter); }
   .slide.on { opacity: 1; }
-  .slide img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
-  .slide-title { font-size: 40px; font-weight: 800; margin: 12px 0; }
-  .slide-designer { font-size: 24px; color: var(--muted); }
-  .stats { display: flex; gap: 36px; }
-  .stat-value { font-size: 40px; font-weight: 800; }
-  .qr { padding: 20px; display: flex; gap: 20px; align-items: center; }
-  .qr[hidden] { display: none; }
-  .qr-code { flex: none; width: 170px; height: 170px; background: #fff; border-radius: 12px; padding: 10px; }
-  .qr-code svg { display: block; width: 100%; height: 100%; }
-  .short-url { font-size: 20px; color: var(--accent2); word-break: break-all; margin-top: 8px; }
-  .print-job { font-size: 26px; font-weight: 700; margin-top: 6px; }
-  .plate-preview { display: block; width: 100%; max-height: 300px; object-fit: contain; margin-top: 16px; }
+  .slide img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; transform: scale(1.06); transition: transform 7s linear; }
+  .slide.on img { transform: scale(1); }
+  .slide-title { font-size: 40px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .slide-designer { font-size: 26px; font-weight: 500; margin-top: 12px; }
+  .slide-source { font-size: 22px; color: var(--muted); margin-top: 6px; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; width: 100%; }
+  .stat { display: flex; flex-direction: column; align-items: center; }
+  .stat-icon { width: 64px; height: 64px; border-radius: 20px; background: var(--platter-raised); display: grid; place-items: center; font-size: 32px; color: var(--muted); margin-bottom: 18px; }
+  .stat-value { font-size: 40px; font-weight: 600; letter-spacing: -.02em; line-height: 1; }
+  .stat-label { font-size: 20px; color: var(--muted); margin-top: 8px; }
+  .print-job-panel { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; padding: 28px 30px 30px; gap: 18px; }
+  .plate-preview { flex: 1; min-height: 0; width: 100%; object-fit: contain; }
   .plate-preview[hidden] { display: none; }
-  #removed { position: absolute; inset: 0; display: none; place-items: center; background: var(--bg); color: var(--muted); font-size: 40px; }
-  /* State card: laid over the camera area, translucent so the camera stays visible behind it. */
-  .state-card { position: absolute; left: 0; top: 0; width: 1340px; height: 1080px; display: grid; place-items: center; text-align: center; background: rgba(5, 6, 8, .55); }
+  .print-job { font-size: 32px; font-weight: 600; letter-spacing: -.01em; line-height: 1.2; text-wrap: balance; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; flex: none; }
+
+  /* QR code: the one thing viewers can act on. */
+  .qr { padding: 20px; display: flex; gap: 24px; align-items: center; }
+  .qr[hidden] { display: none; }
+  .qr-code { flex: none; width: 236px; height: 236px; background: #fff; border-radius: 22px; padding: 14px; }
+  .qr-code svg { display: block; width: 100%; height: 100%; }
+  .qr-title { font-size: 38px; font-weight: 700; letter-spacing: -.02em; }
+  .qr-hint { font-size: 21px; color: var(--muted); margin-top: 4px; }
+  .short-url { font-size: 22px; font-weight: 500; color: var(--text); overflow-wrap: break-word; margin-top: 14px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+
+  #removed { position: absolute; inset: 0; display: none; place-items: center; background: var(--column); color: var(--muted); font-size: 40px; font-weight: 500; }
+
+  /* State card: a compact panel in the camera's lower-left corner, so the print stays visible. */
+  .state-card { position: absolute; left: 40px; bottom: 40px; }
   .state-card[hidden] { display: none; }
-  .state-card h1 { font-size: 120px; font-weight: 800; text-shadow: 0 4px 30px rgba(0,0,0,.6); }
-  .state-card p { font-size: 36px; color: var(--muted); margin-top: 16px; }
-  .state-card.paused { background: rgba(30, 20, 0, .45); }
-  .state-card.paused h1 { color: #f59e0b; }
-  .state-card.failed { background: rgba(60, 8, 8, .6); }
-  .state-card.failed h1 { color: #ef4444; }
+  .state-panel { width: max-content; max-width: 780px; padding: 28px 40px 30px 28px; border-radius: 36px; display: grid; grid-template-columns: 88px 1fr; column-gap: 24px; align-items: center;
+    background: rgba(18, 18, 22, .94); box-shadow: 0 20px 60px rgba(0, 0, 0, .5); animation: card-in .6s var(--ease-out) both; }
+  .state-icon { grid-row: span 2; width: 88px; height: 88px; border-radius: 50%; display: grid; place-items: center; font-size: 44px; color: #0b0b0d; background: var(--status); }
+  .state-panel h1 { font-size: 56px; font-weight: 700; letter-spacing: -.03em; line-height: 1.05; white-space: nowrap; }
+  .state-panel p { font-size: 26px; font-weight: 500; color: var(--muted); margin-top: 6px; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .state-panel p:empty { display: none; }
+  .state-panel:has(p:empty) .state-icon { grid-row: auto; }
+  @keyframes card-in { from { opacity: 0; transform: translateY(16px) scale(.97); filter: blur(10px); } }
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-printer" viewBox="0 0 24 24"><path d="M4 3h16v18H4zM4 7h16M10 7v4M8.5 11h3l-1.5 2zM7 17.5h10"/></symbol>
+  <symbol id="i-offline" viewBox="0 0 24 24"><path d="M2 8.5a15 15 0 0 1 4.2-2.6M10 5.1A15 15 0 0 1 22 8.5M5.5 12.3a10 10 0 0 1 3.4-1.9M14.6 10.6a10 10 0 0 1 3.9 1.7M9 16a5 5 0 0 1 6 0M12 19.5h.01M3 3l18 18"/></symbol>
+  <symbol id="i-camera-off" viewBox="0 0 24 24"><path d="M3 3l18 18M9.5 5H15l2 2h2a2 2 0 0 1 2 2v8M17 19H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1M9.6 10.6a3 3 0 0 0 4.2 4.2"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 7.5 2.8C19.5 15.4 12 20 12 20z"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 4.5 5-4.5M5 20h14"/></symbol>
+  <symbol id="i-make" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></symbol>
+</svg>
 <div id="stage">
-  <div class="camera"><span>Camera</span><video id="camera" autoplay muted playsinline></video></div>
-  <div id="state-card" class="state-card" hidden><div><h1 id="card-title"></h1><p id="card-text"></p></div></div>
-  <div class="sidebar">
-    <div class="card progress">
-      <div class="head"><span id="print-job-state" class="label"></span><span id="printer" class="mono"></span></div>
-      <div class="percent mono"><span id="percent">–</span>%</div>
+  <div class="camera">
+    <div class="camera-empty"><svg class="icon"><use href="#i-camera-off"/></svg>Kamera nicht verbunden</div>
+    <video id="camera" autoplay muted playsinline></video>
+  </div>
+  <div id="state-card" class="state-card" hidden>
+    <div id="state-panel" class="state-panel">
+      <div class="state-icon"><svg class="icon"><use id="card-icon" href="#i-pause"/></svg></div>
+      <h1 id="card-title"></h1><p id="card-text"></p>
+    </div>
+  </div>
+  <div class="column">
+    <div id="progress" class="platter progress">
+      <div class="progress-head"><span id="print-job-state" class="status" hidden><svg class="icon"><use id="status-icon" href="#i-printer"/></svg><span id="status-word"></span></span><span id="printer" class="printer-name"></span></div>
+      <div class="progress-empty"><strong id="empty-title"></strong><span id="empty-text"></span></div>
+      <div class="percent"><span id="percent">–</span><small>%</small></div>
       <div class="bar"><div id="bar"></div></div>
-      <div class="grid">
-        <div><div class="label">Layer</div><span id="layer" class="mono">–</span></div>
-        <div><div class="label">Remaining</div><span id="remaining" class="mono">–</span></div>
-        <div><div class="label">Done at</div><span id="finish" class="mono">–</span></div>
-        <div><div class="label">Nozzle · Bed</div><span id="temps" class="mono">–</span></div>
+      <div class="when">
+        <div><div class="key">Fertig um</div><div id="finish" class="value finish">–</div></div>
+        <div><div class="key">Noch</div><div id="remaining" class="value">–</div></div>
+      </div>
+      <div class="facts">
+        <div><div class="key">Schicht</div><div id="layer" class="value">–</div></div>
+        <div><div class="key">Düse</div><div id="nozzle" class="value">–</div></div>
+        <div><div class="key">Bett</div><div id="bed" class="value">–</div></div>
       </div>
     </div>
-    <div class="card slideshow">
-      <div id="print-job-panel" class="print-job-panel"><div class="label">Now printing</div><img id="plate-preview" class="plate-preview" alt="" hidden><div id="print-job" class="print-job"></div></div>
+    <div class="platter middle">
+      <div id="print-job-panel" class="print-job-panel"><img id="plate-preview" class="plate-preview" alt="" hidden><div id="print-job" class="print-job"></div></div>
       <div id="slides" class="slides" hidden></div>
     </div>
-    <div id="qr" class="card qr" hidden><div id="qr-code" class="qr-code"></div><div><div class="label">Get this Design</div><div id="short-url" class="short-url mono"></div></div></div>
+    <div id="qr" class="platter qr" hidden><div id="qr-code" class="qr-code"></div><div><div class="qr-title">Zum Design</div><div class="qr-hint">Mit dem Handy scannen</div><div id="short-url" class="short-url"></div></div></div>
   </div>
   <div id="removed"></div>
 </div>
 <script>
   const id = decodeURIComponent(location.pathname.split("/").pop());
   const $ = (sel) => document.getElementById(sel);
+  const unit = (u) => `<small>${u}</small>`;
   const deg = (t) => `${Math.round(t.current)}°`;
-  const duration = (min) => (min >= 60 ? `${Math.floor(min / 60)}h ${min % 60}m` : `${min}m`);
-  const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const duration = (min) => (min >= 60 ? `${Math.floor(min / 60)}${unit(" h ")}${min % 60}${unit(" min")}` : `${min}${unit(" min")}`);
+  const clock = (iso) => new Date(iso).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+  const icon = (name) => `<svg class="icon"><use href="#i-${name}"/></svg>`;
+
+  // State words and colours; every colour comes with a word (and on the cards an icon).
+  const STATES = {
+    printing: ["Druckt", "--live", "printer"],
+    paused: ["Pausiert", "--paused", "pause"],
+    failed: ["Fehlgeschlagen", "--failed", "x"],
+    done: ["Fertig", "--done", "check"],
+    idle: ["Bereit", "--offline", "printer"],
+    offline: ["Offline", "--offline", "offline"],
+    connecting: ["Verbindet …", "--offline", "offline"],
+  };
 
   function render(state) {
     $("printer").textContent = state.printer.name;
-    $("print-job-state").textContent = state.connection === "online" ? "" : state.connection;
+    renderStatus(state);
     renderMiddlePanel(state);
     renderDesignPage(state.designPage);
     const p = state.progress;
+    $("progress").classList.toggle("empty", !p);
+    renderEmptyProgress(state);
     $("percent").textContent = p ? p.percent : "–";
     $("bar").style.width = `${p ? p.percent : 0}%`;
-    $("layer").textContent = p ? `${p.layer} / ${p.totalLayers}` : "–";
-    $("remaining").textContent = p ? duration(p.remainingMinutes) : "–";
+    $("layer").innerHTML = p ? `${p.layer}<small> / ${p.totalLayers}</small>` : "–";
+    $("remaining").innerHTML = p ? duration(p.remainingMinutes) : "–";
     $("finish").textContent = p ? clock(p.finishAt) : "–";
-    $("temps").textContent = p ? `${deg(p.nozzle)} · ${deg(p.bed)}` : "–";
+    $("nozzle").innerHTML = p ? deg(p.nozzle) : "–";
+    $("bed").innerHTML = p ? deg(p.bed) : "–";
     renderCard(state);
+  }
+
+  // With no Print Job numbers, the progress panel says why instead of showing dashes.
+  function renderEmptyProgress(state) {
+    const last = state.lastFinishedPrintJob?.name;
+    const texts = {
+      done: ["Druck abgeschlossen", state.printJobName ?? ""],
+      idle: ["Bereit für den nächsten Druck", last ? `Zuletzt gedruckt: ${last}` : ""],
+      failed: ["Druck fehlgeschlagen", state.printJobName ?? ""],
+      paused: ["Druck pausiert", state.printJobName ?? ""],
+      offline: ["Keine Verbindung zum Drucker", "Die Werte kommen zurück, sobald er wieder erreichbar ist."],
+      connecting: ["Verbindung wird aufgebaut", ""],
+    };
+    const key = state.connection !== "online" ? state.connection : state.card ?? "idle";
+    const [title, text] = texts[key] ?? texts.idle;
+    $("empty-title").textContent = title;
+    $("empty-text").textContent = text;
+  }
+
+  // The icon and word above the percentage: what the Printer is doing right now.
+  function renderStatus(state) {
+    const key = state.connection !== "online" ? state.connection : state.card ?? (state.progress ? "printing" : null);
+    const status = key && STATES[key];
+    $("print-job-state").hidden = !status;
+    if (!status) return $("progress").style.removeProperty("--status");
+    $("status-word").textContent = status[0];
+    $("status-icon").setAttribute("href", `#i-${status[2]}`);
+    $("progress").style.setProperty("--status", `var(${status[1]})`);
   }
 
   // The middle panel: the Slideshow when the Design Page was fetched;
@@ -119,14 +242,14 @@
   let shownSlides = null;
   let slideIndex = 0;
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-  const count = (n) => n.toLocaleString("en-US");
+  const count = (n) => n.toLocaleString("de-DE");
   function slideHtml(slide) {
     if (slide.type === "image") return `<img src="${esc(slide.url)}" alt="" referrerpolicy="no-referrer">`;
     if (slide.type === "title") {
-      return `<div><div class="label">MakerWorld</div><div class="slide-title">${esc(slide.title)}</div><div class="slide-designer">by ${esc(slide.designer)}</div></div>`;
+      return `<div><div class="slide-title">${esc(slide.title)}</div><div class="slide-designer">von ${esc(slide.designer)}</div><div class="slide-source">auf MakerWorld</div></div>`;
     }
-    const stat = (icon, value, label) => `<div><div class="stat-value mono">${icon} ${count(value)}</div><div class="label">${label}</div></div>`;
-    return `<div class="stats">${stat("♥", slide.likes, "likes")}${stat("⬇", slide.downloads, "downloads")}${stat("✓", slide.makes, "makes")}</div>`;
+    const stat = (name, value, label) => `<div class="stat"><div class="stat-icon">${icon(name)}</div><div><div class="stat-value">${count(value)}</div><div class="stat-label">${label}</div></div></div>`;
+    return `<div class="stats">${stat("heart", slide.likes, "Likes")}${stat("download", slide.downloads, "Downloads")}${stat("make", slide.makes, "Mal gedruckt")}</div>`;
   }
   function renderSlideshow(slideshow) {
     $("slides").hidden = !slideshow;
@@ -147,28 +270,43 @@
 
   // The bottom card: QR code and short URL whenever a Design Page is attached.
   let shownQr = null;
+  // The URL as read off the stream: without a language segment or a slug after a numeric id
+  // ("makerworld.com/en/models/1400373-dragon" → "makerworld.com/models/1400373"). The QR code keeps the full URL.
+  const onAir = (short) => short.replace(/^([^/]+)\/[a-z]{2}(?:-[a-z]{2})?(?=\/)/i, "$1").replace(/\/(\d+)-[^/]*$/, "/$1");
   function renderDesignPage(page) {
     $("qr").hidden = !page;
     if (!page) return;
     if (shownQr !== page.qrSvg) $("qr-code").innerHTML = shownQr = page.qrSvg;
-    $("short-url").textContent = page.shortUrl;
+    // Line breaks only after a slash, never inside a word or number.
+    $("short-url").innerHTML = esc(onAir(page.shortUrl)).replace(/\//g, "/<wbr>");
   }
 
+  let shownCard = null;
   function renderCard(state) {
     const last = state.lastFinishedPrintJob?.name;
+    const name = state.printJobName;
     const cards = {
-      paused: ["Paused", ""],
-      failed: ["Print failed", state.printJobName ?? ""],
-      done: ["Done!", state.printJobName ? `${state.printJobName} finished` : ""],
-      idle: ["Printer idle", last ? `Last finished: ${last}` : ""],
-      offline: ["Printer offline", ""],
+      paused: ["pause", "Pausiert", name ?? ""],
+      failed: ["x", "Druck fehlgeschlagen", name ?? ""],
+      done: ["check", "Fertig!", name ? `${name} ist fertig gedruckt` : ""],
+      idle: ["printer", "Gerade kein Druck", last ? `Zuletzt gedruckt: ${last}` : ""],
+      offline: ["offline", "Drucker offline", "Verbindung wird wiederhergestellt …"],
     };
     const card = state.card && cards[state.card];
     $("state-card").hidden = !card;
-    if (!card) return;
-    $("state-card").className = `state-card ${state.card}`;
-    $("card-title").textContent = card[0];
-    $("card-text").textContent = card[1];
+    if (!card) return shownCard = null;
+    if (shownCard !== state.card) {
+      // Replay the entrance only when the card changes, not on every progress update.
+      shownCard = state.card;
+      const panel = $("state-panel");
+      panel.style.animation = "none";
+      void panel.offsetWidth;
+      panel.style.animation = "";
+    }
+    $("state-panel").style.setProperty("--status", `var(${STATES[state.card][1]})`);
+    $("card-icon").setAttribute("href", `#i-${card[0]}`);
+    $("card-title").textContent = card[1];
+    $("card-text").textContent = card[2];
   }
 
   // The camera: the Printer's stream on go2rtc, played over WebRTC (ADR 0002).
@@ -239,7 +377,7 @@
       events.close();
       camera.stop();
       camera.target = null;
-      $("removed").textContent = `Printer "${state.printer.name}" was removed`;
+      $("removed").textContent = `Drucker „${state.printer.name}“ wurde entfernt`;
       $("removed").style.display = "grid";
       return;
     }
