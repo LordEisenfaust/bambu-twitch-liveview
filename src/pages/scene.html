@@ -31,6 +31,7 @@
   .slideshow { flex: 1; }
   .qr { min-height: 90px; padding: 20px; }
   .job { font-size: 26px; font-weight: 700; margin-top: 6px; }
+  #removed { position: absolute; inset: 0; display: none; place-items: center; background: var(--bg); color: var(--muted); font-size: 40px; }
 </style>
 </head>
 <body>
@@ -51,6 +52,7 @@
     <div class="card slideshow"></div>
     <div class="card qr"><div class="label">Now printing</div><div id="job" class="job"></div></div>
   </div>
+  <div id="removed"></div>
 </div>
 <script>
   const id = decodeURIComponent(location.pathname.split("/").pop());
@@ -132,8 +134,18 @@
     if (camera.stalledFor >= 10) camera.restart(0);
   }, 1000);
 
-  new EventSource(`/api/scenes/${encodeURIComponent(id)}/events`).onmessage = (e) => {
+  const events = new EventSource(`/api/scenes/${encodeURIComponent(id)}/events`);
+  events.onmessage = (e) => {
     const state = JSON.parse(e.data);
+    if (state.removed) {
+      // The Printer was removed on the Control Page: this Scene URL is gone for good.
+      events.close();
+      camera.stop();
+      camera.target = null;
+      $("removed").textContent = `Printer "${state.printer.name}" was removed`;
+      $("removed").style.display = "grid";
+      return;
+    }
     render(state);
     camera.show(state.camera);
   };

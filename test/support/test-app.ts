@@ -35,6 +35,10 @@ export interface TestApp {
   configDir: string;
   clock: FakeClock;
   addPrinter(printer: NewPrinter): Promise<{ id: string; sceneUrl: string }>;
+  /** Edits a Printer; an empty or missing access code keeps the current one. Returns the HTTP status. */
+  editPrinter(id: string, printer: Partial<NewPrinter>): Promise<number>;
+  /** Removes a Printer. Returns the HTTP status. */
+  removePrinter(id: string): Promise<number>;
   listPrinters(): Promise<ControlPrinter[]>;
   sceneStates(printerId: string): EventStream<any>;
   controlStates(): EventStream<ControlState>;
@@ -104,6 +108,20 @@ export async function startTestApp(options: TestAppOptions): Promise<TestApp> {
       });
       if (res.status !== 201) throw new Error(`addPrinter: ${res.status} ${await res.text()}`);
       return res.json();
+    },
+    async editPrinter(id, printer) {
+      const res = await fetch(`${app.url}/api/printers/${encodeURIComponent(id)}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(printer),
+      });
+      await res.text();
+      return res.status;
+    },
+    async removePrinter(id) {
+      const res = await fetch(`${app.url}/api/printers/${encodeURIComponent(id)}`, { method: "DELETE" });
+      await res.text();
+      return res.status;
     },
     async listPrinters() {
       const res = await fetch(`${app.url}/api/printers`);

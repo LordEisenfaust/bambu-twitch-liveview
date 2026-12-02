@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
   The Control Page: streamer only, never on stream. Works in a normal browser
-  or a narrow OBS Custom Browser Dock.
+  or a narrow OBS Custom Browser Dock (about 350 px wide).
 -->
 <html lang="en">
 <head>
@@ -10,19 +10,24 @@
 <title>Control Page</title>
 <style>
   * { box-sizing: border-box; }
-  body { margin: 0; padding: 12px; font: 14px system-ui, sans-serif; background: #1e1f24; color: #e8e8ec; }
+  body { margin: 0; padding: 12px; font: 14px system-ui, sans-serif; background: #1e1f24; color: #e8e8ec; min-width: 0; overflow-wrap: anywhere; }
   h1 { font-size: 18px; margin: 0 0 12px; }
-  h2 { font-size: 15px; margin: 0 0 8px; }
+  h2 { font-size: 15px; margin: 0 0 8px; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
   section { background: #2a2c33; border-radius: 8px; padding: 12px; margin-bottom: 12px; }
   label { display: block; margin-bottom: 8px; }
-  input { width: 100%; padding: 6px; margin-top: 2px; border: 1px solid #44464f; border-radius: 4px; background: #16171b; color: inherit; }
-  button { padding: 6px 12px; border: 0; border-radius: 4px; background: #3b82f6; color: #fff; cursor: pointer; }
+  input { width: 100%; min-width: 0; padding: 6px; margin-top: 2px; border: 1px solid #44464f; border-radius: 4px; background: #16171b; color: inherit; font: inherit; }
+  button { padding: 6px 12px; border: 0; border-radius: 4px; background: #3b82f6; color: #fff; cursor: pointer; font: inherit; }
+  button.secondary { background: #44464f; }
+  button.danger { background: #b91c1c; }
   .online { color: #22c55e; } .offline { color: #ef4444; } .connecting { color: #f59e0b; }
   .error { color: #fca5a5; margin: 6px 0; }
   .url { display: flex; gap: 6px; margin-top: 6px; }
-  .url input { margin: 0; }
-  #form-error { color: #fca5a5; }
+  .url input { margin: 0; flex: 1; }
+  .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .form-error, #form-error { color: #fca5a5; }
   .hint { color: #c8c8d0; }
+  .edit:empty { display: none; }
+  .edit { margin-top: 10px; padding-top: 10px; border-top: 1px solid #44464f; }
 </style>
 </head>
 <body>
@@ -43,27 +48,74 @@
 <script>
   const list = document.getElementById("printers");
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  /** Last known state per Printer id, for filling the edit form. */
+  let printers = new Map();
 
+  // Each Printer keeps its own section across updates, so an open edit form
+  // isn't wiped by the live state arriving every few seconds.
   function render(state) {
     const relay = state.cameraRelay;
     document.getElementById("camera-relay").innerHTML = relay.status === "running" ? "" : `
       <section><h2>Camera relay <span class="${relay.status === "unavailable" ? "offline" : "connecting"}">● ${relay.status}</span></h2>
       ${relay.error ? `<div class="error">${esc(relay.error)}</div>` : ""}</section>`;
-    list.innerHTML = state.printers.map((p) => `
-      <section>
+    printers = new Map(state.printers.map((p) => [p.id, p]));
+    for (const section of [...list.children]) {
+      if (!printers.has(section.dataset.id)) section.remove();
+    }
+    for (const p of state.printers) {
+      let section = [...list.children].find((s) => s.dataset.id === p.id);
+      if (!section) {
+        section = document.createElement("section");
+        section.dataset.id = p.id;
+        section.innerHTML = `<div class="info"></div><div class="edit"></div>`;
+      }
+      list.appendChild(section); // keeps the server's order
+      section.querySelector(".info").innerHTML = `
         <h2>${esc(p.name)} <span class="${esc(p.connection)}">● ${esc(p.connection)}</span></h2>
         ${p.error ? `<div class="error">${esc(p.error)}</div>` : ""}
         <div>${esc(p.ip)} · ${esc(p.serial)}</div>
         ${p.progress ? `<div>${esc(p.printJobName)}: ${p.progress.percent}% · layer ${p.progress.layer}/${p.progress.totalLayers}</div>` : ""}
-        <div class="url"><input readonly value="${esc(p.sceneUrl)}"><button data-copy="${esc(p.sceneUrl)}">Copy</button></div>
+        <div class="url"><input readonly value="${esc(p.sceneUrl)}" aria-label="Scene URL"><button data-copy="${esc(p.sceneUrl)}">Copy</button></div>
         <small>Scene URL: add it to OBS as a 1920×1080 Browser Source.</small>
         <p class="hint">Camera: "LAN Only Liveview" must be enabled on the Printer (Settings › Network).</p>
-      </section>`).join("");
+        <div class="actions">
+          <button class="secondary" data-edit="${esc(p.id)}">Edit</button>
+          <button class="danger" data-remove="${esc(p.id)}">Remove</button>
+        </div>`;
+    }
   }
 
-  list.addEventListener("click", (e) => {
-    const url = e.target.dataset?.copy;
-    if (url) navigator.clipboard?.writeText(url);
+  function openEdit(section, p) {
+    section.querySelector(".edit").innerHTML = `
+      <form>
+        <label>Name <input name="name" required value="${esc(p.name)}"></label>
+        <label>IP address <input name="ip" required value="${esc(p.ip)}"></label>
+        <label>Serial number <input name="serial" required value="${esc(p.serial)}"></label>
+        <label>LAN access code <input name="accessCode" type="password" autocomplete="off" placeholder="unchanged"></label>
+        <div class="actions"><button>Save</button><button type="button" class="secondary" data-cancel>Cancel</button></div>
+        <span class="form-error"></span>
+      </form>`;
+    section.querySelector(".edit form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const res = await fetch(`/api/printers/${encodeURIComponent(p.id)}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(Object.fromEntries(new FormData(e.target))),
+      });
+      if (res.ok) section.querySelector(".edit").innerHTML = "";
+      else e.target.querySelector(".form-error").textContent = (await res.json()).error;
+    });
+  }
+
+  list.addEventListener("click", async (e) => {
+    const { copy, edit, remove } = e.target.dataset ?? {};
+    const section = e.target.closest("section");
+    if (copy) navigator.clipboard?.writeText(copy);
+    if (edit && printers.has(edit)) openEdit(section, printers.get(edit));
+    if (e.target.hasAttribute?.("data-cancel")) section.querySelector(".edit").innerHTML = "";
+    if (remove && confirm(`Remove ${printers.get(remove)?.name ?? "this Printer"}? Its Scene URL stops working.`)) {
+      await fetch(`/api/printers/${encodeURIComponent(remove)}`, { method: "DELETE" });
+    }
   });
 
   document.getElementById("add").addEventListener("submit", async (e) => {
