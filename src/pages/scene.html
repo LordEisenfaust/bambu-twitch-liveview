@@ -18,6 +18,7 @@
   #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; }
   .mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
   .camera { position: absolute; left: 0; top: 0; width: 1340px; height: 1080px; background: #111; display: grid; place-items: center; color: #555b68; font-size: 26px; }
+  .camera video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .sidebar { position: absolute; left: 1340px; top: 0; width: 580px; height: 1080px; padding: 32px; display: flex; flex-direction: column; gap: 24px; background: var(--panel-solid); }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; }
   .progress { padding: 28px; }
@@ -43,7 +44,7 @@
 </head>
 <body>
 <div id="stage">
-  <div class="camera">Camera</div>
+  <div class="camera"><span>Camera</span><video id="camera" autoplay muted playsinline></video></div>
   <div id="state-card" class="state-card" hidden><div><h1 id="card-title"></h1><p id="card-text"></p></div></div>
   <div class="sidebar">
     <div class="card progress">
@@ -99,7 +100,71 @@
     $("card-text").textContent = card[1];
   }
 
-  new EventSource(`/api/scenes/${encodeURIComponent(id)}/events`).onmessage = (e) => render(JSON.parse(e.data));
+  // The camera: the Printer's stream on go2rtc, played over WebRTC (ADR 0002).
+  // Reconnects by itself when the stream drops or stalls.
+  const camera = {
+    video: $("camera"),
+    target: null, // { relayPort, stream } from the Scene state
+    pc: null,
+    retry: null,
+    lastTime: 0,
+    stalledFor: 0,
+
+    show(target) {
+      const same = JSON.stringify(target) === JSON.stringify(this.target);
+      this.target = target;
+      if (!same) this.restart(0);
+    },
+    stop() {
+      clearTimeout(this.retry);
+      this.pc?.close();
+      this.pc = null;
+      this.video.srcObject = null;
+    },
+    restart(delayMs) {
+      this.stop();
+      if (this.target) this.retry = setTimeout(() => this.connect().catch(() => this.restart(2000)), delayMs);
+    },
+    async connect() {
+      const { relayPort, stream } = this.target;
+      const pc = (this.pc = new RTCPeerConnection());
+      pc.addTransceiver("video", { direction: "recvonly" });
+      pc.addTransceiver("audio", { direction: "recvonly" });
+      pc.ontrack = (e) => {
+        if (this.pc === pc && !this.video.srcObject) this.video.srcObject = e.streams[0] ?? new MediaStream([e.track]);
+      };
+      pc.onconnectionstatechange = () => {
+        if (this.pc === pc && ["failed", "disconnected", "closed"].includes(pc.connectionState)) this.restart(2000);
+      };
+      await pc.setLocalDescription(await pc.createOffer());
+      await new Promise((resolve) => {
+        if (pc.iceGatheringState === "complete") return resolve();
+        pc.onicegatheringstatechange = () => pc.iceGatheringState === "complete" && resolve();
+        setTimeout(resolve, 2000);
+      });
+      const url = `${location.protocol}//${location.hostname}:${relayPort}/api/webrtc?src=${encodeURIComponent(stream)}`;
+      const res = await fetch(url, { method: "POST", headers: { "content-type": "application/sdp" }, body: pc.localDescription.sdp });
+      if (!res.ok) throw new Error(`go2rtc: ${res.status}`);
+      if (this.pc !== pc) return;
+      await pc.setRemoteDescription({ type: "answer", sdp: await res.text() });
+      this.lastTime = 0;
+      this.stalledFor = 0;
+    },
+  };
+  // A stream that stops delivering frames without the connection noticing counts as dropped.
+  setInterval(() => {
+    if (!camera.pc) return;
+    const t = camera.video.currentTime;
+    camera.stalledFor = t === camera.lastTime ? camera.stalledFor + 1 : 0;
+    camera.lastTime = t;
+    if (camera.stalledFor >= 10) camera.restart(0);
+  }, 1000);
+
+  new EventSource(`/api/scenes/${encodeURIComponent(id)}/events`).onmessage = (e) => {
+    const state = JSON.parse(e.data);
+    render(state);
+    camera.show(state.camera);
+  };
 </script>
 </body>
 </html>

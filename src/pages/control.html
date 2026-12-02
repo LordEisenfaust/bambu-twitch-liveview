@@ -22,10 +22,12 @@
   .url { display: flex; gap: 6px; margin-top: 6px; }
   .url input { margin: 0; }
   #form-error { color: #fca5a5; }
+  .hint { color: #c8c8d0; }
 </style>
 </head>
 <body>
 <h1>Bambu Twitch Liveview</h1>
+<div id="camera-relay"></div>
 <div id="printers"></div>
 <section>
   <h2>Add a Printer</h2>
@@ -34,6 +36,7 @@
     <label>IP address <input name="ip" required placeholder="192.168.1.50"></label>
     <label>Serial number <input name="serial" required></label>
     <label>LAN access code <input name="accessCode" required type="password" autocomplete="off"></label>
+    <p class="hint">For the camera, enable "LAN Only Liveview" on the Printer (Settings › Network).</p>
     <button>Add Printer</button> <span id="form-error"></span>
   </form>
 </section>
@@ -42,6 +45,10 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
   function render(state) {
+    const relay = state.cameraRelay;
+    document.getElementById("camera-relay").innerHTML = relay.status === "running" ? "" : `
+      <section><h2>Camera relay <span class="${relay.status === "unavailable" ? "offline" : "connecting"}">● ${relay.status}</span></h2>
+      ${relay.error ? `<div class="error">${esc(relay.error)}</div>` : ""}</section>`;
     list.innerHTML = state.printers.map((p) => `
       <section>
         <h2>${esc(p.name)} <span class="${esc(p.connection)}">● ${esc(p.connection)}</span></h2>
@@ -50,6 +57,7 @@
         ${p.progress ? `<div>${esc(p.printJobName)}: ${p.progress.percent}% · layer ${p.progress.layer}/${p.progress.totalLayers}</div>` : ""}
         <div class="url"><input readonly value="${esc(p.sceneUrl)}"><button data-copy="${esc(p.sceneUrl)}">Copy</button></div>
         <small>Scene URL: add it to OBS as a 1920×1080 Browser Source.</small>
+        <p class="hint">Camera: "LAN Only Liveview" must be enabled on the Printer (Settings › Network).</p>
       </section>`).join("");
   }
 
