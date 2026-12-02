@@ -23,6 +23,9 @@
   .url input { margin: 0; }
   #form-error { color: #fca5a5; }
   .hint { color: #c8c8d0; }
+  .design-page { margin-top: 10px; }
+  .design-page a { color: #93c5fd; word-break: break-all; }
+  button.secondary { background: #44464f; }
 </style>
 </head>
 <body>
@@ -44,7 +47,32 @@
   const list = document.getElementById("printers");
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
+  // Re-rendering replaces the list; keep what the streamer is typing into a Design Page field.
+  function typedDesignPages() {
+    const typed = {};
+    for (const input of list.querySelectorAll("input[data-design-page]")) typed[input.dataset.designPage] = input.value;
+    const focused = document.activeElement?.dataset?.designPage;
+    return { typed, focused };
+  }
+
+  function designPageSection(p, typed) {
+    const link = (page) => `<a href="${esc(page.url)}" target="_blank" rel="noopener">${esc(page.shortUrl)}</a>`;
+    const attached = p.designPage ? `<div>Design Page: ${link(p.designPage)}</div>` : "";
+    const next = p.nextDesignPage ? `<div>Next Print Job's Design Page: ${link(p.nextDesignPage)}</div>` : "";
+    const has = p.designPage || p.nextDesignPage;
+    return `
+      <form class="design-page" data-printer="${esc(p.id)}">
+        ${attached}${next}
+        <label>Design Page URL (attaches to the running Print Job, else to the next one)
+          <input name="url" data-design-page="${esc(p.id)}" placeholder="https://makerworld.com/…" value="${esc(typed[p.id] ?? "")}"></label>
+        <button>${has ? "Replace" : "Attach"}</button>
+        ${has ? `<button type="button" class="secondary" data-remove="${esc(p.id)}">Remove</button>` : ""}
+        <span class="error" data-error="${esc(p.id)}"></span>
+      </form>`;
+  }
+
   function render(state) {
+    const { typed, focused } = typedDesignPages();
     const relay = state.cameraRelay;
     document.getElementById("camera-relay").innerHTML = relay.status === "running" ? "" : `
       <section><h2>Camera relay <span class="${relay.status === "unavailable" ? "offline" : "connecting"}">● ${relay.status}</span></h2>
@@ -58,8 +86,38 @@
         <div class="url"><input readonly value="${esc(p.sceneUrl)}"><button data-copy="${esc(p.sceneUrl)}">Copy</button></div>
         <small>Scene URL: add it to OBS as a 1920×1080 Browser Source.</small>
         <p class="hint">Camera: "LAN Only Liveview" must be enabled on the Printer (Settings › Network).</p>
+        ${designPageSection(p, typed)}
       </section>`).join("");
+    if (focused) list.querySelector(`input[data-design-page="${CSS.escape(focused)}"]`)?.focus();
   }
+
+  const designPageUrl = (id) => `/api/printers/${encodeURIComponent(id)}/design-page`;
+  async function designPageRequest(id, init) {
+    const res = await fetch(designPageUrl(id), init);
+    const error = res.ok ? "" : (await res.json()).error;
+    const span = list.querySelector(`[data-error="${CSS.escape(id)}"]`);
+    if (span) span.textContent = error;
+    return res.ok;
+  }
+
+  list.addEventListener("submit", async (e) => {
+    const form = e.target.closest("form.design-page");
+    if (!form) return;
+    e.preventDefault();
+    const id = form.dataset.printer;
+    const input = form.elements.url;
+    const ok = await designPageRequest(id, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ url: input.value }),
+    });
+    if (ok) list.querySelector(`input[data-design-page="${CSS.escape(id)}"]`).value = "";
+  });
+
+  list.addEventListener("click", (e) => {
+    const id = e.target.dataset?.remove;
+    if (id) designPageRequest(id, { method: "DELETE" });
+  });
 
   list.addEventListener("click", (e) => {
     const url = e.target.dataset?.copy;

@@ -68,7 +68,7 @@ describe("State cards in the Scene", () => {
     await printer.report({ gcode_state: "IDLE", subtask_name: "", gcode_file: "" });
 
     const idle = await app.sceneStates(id).waitFor((s) => s.card === "idle" && s.printJobName === null);
-    expect(idle.lastFinishedPrintJob).toEqual({ name: "benchy", finishedAt: "2026-12-02T20:24:00.000Z" });
+    expect(idle.lastFinishedPrintJob).toEqual({ name: "benchy", finishedAt: "2026-12-02T20:24:00.000Z", designPage: null });
   });
 
   it("dropping the Printer connection shows Printer offline without frozen numbers; the app reconnects with backoff and the card clears", async () => {

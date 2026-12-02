@@ -58,6 +58,10 @@ export interface TestApp {
   clock: FakeClock;
   addPrinter(printer: NewPrinter): Promise<{ id: string; sceneUrl: string }>;
   listPrinters(): Promise<ControlPrinter[]>;
+  /** Pastes a Design Page URL for a Printer on the Control Page; resolves with the HTTP response. */
+  attachDesignPage(printerId: string, url: string): Promise<Response>;
+  /** Removes the Printer's Design Page on the Control Page. */
+  removeDesignPage(printerId: string): Promise<Response>;
   sceneStates(printerId: string): EventStream<any>;
   controlStates(): EventStream<ControlState>;
   /** Stops the app; keeps the config dir for a restart. */
@@ -130,6 +134,16 @@ export async function startTestApp(options: TestAppOptions): Promise<TestApp> {
     async listPrinters() {
       const res = await fetch(`${app.url}/api/printers`);
       return (await res.json()).printers;
+    },
+    attachDesignPage(printerId, url) {
+      return fetch(`${app.url}/api/printers/${printerId}/design-page`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
+    },
+    removeDesignPage(printerId) {
+      return fetch(`${app.url}/api/printers/${printerId}/design-page`, { method: "DELETE" });
     },
     sceneStates(printerId) {
       const stream = new EventStream<any>(`${app.url}/api/scenes/${printerId}/events`);

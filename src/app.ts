@@ -5,6 +5,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { AddressInfo } from "node:net";
 import { CameraRelay, type CameraRelayOptions, type CameraRelayState } from "./camera-relay.ts";
 import type { Clock } from "./clock.ts";
+import { InvalidDesignPageUrl, parseDesignPage, shortUrl } from "./design-page.ts";
 import { PrinterConnection, type Connection } from "./printer-connection.ts";
 import { PrinterStore, type NewPrinter, type PrinterConfig } from "./printer-store.ts";
 import { PrintJobTracker } from "./print-jobs.ts";
@@ -35,6 +36,10 @@ export interface ControlState {
     error: string | null;
     printJobName: string | null;
     progress: Progress | null;
+    /** The Design Page attached to the current Print Job. */
+    designPage: { url: string; shortUrl: string } | null;
+    /** The Design Page pasted while no Print Job was running, for the next Print Job. */
+    nextDesignPage: { url: string; shortUrl: string } | null;
   }>;
   cameraRelay: CameraRelayState;
 }
@@ -122,6 +127,8 @@ export async function startApp(options: AppOptions): Promise<App> {
         error: live.error,
         printJobName: scene.printJobName,
         progress: scene.progress,
+        designPage: linkOf(printJobs.get(printer.id)!.designPage),
+        nextDesignPage: linkOf(printJobs.get(printer.id)!.nextDesignPage),
       };
     }),
     cameraRelay: cameraRelay.state,
@@ -134,7 +141,7 @@ export async function startApp(options: AppOptions): Promise<App> {
     try {
       await route(req, res);
     } catch (error) {
-      if (error instanceof BadRequest || error instanceof SyntaxError) return json(res, 400, { error: error.message });
+      if (error instanceof BadRequest || error instanceof SyntaxError || error instanceof InvalidDesignPageUrl) return json(res, 400, { error: error.message });
       json(res, 500, { error: (error as Error).message });
     }
   });
@@ -149,6 +156,18 @@ export async function startApp(options: AppOptions): Promise<App> {
       await cameraRelay.apply(store.list());
       broadcastControlState();
       return json(res, 201, { id: printer.id, sceneUrl: `${url}/scene/${printer.id}` });
+    }
+    if (req.method === "PUT" && (m = path.match(/^\/api\/printers\/([^/]+)\/design-page$/))) {
+      const jobs = printJobs.get(decodeURIComponent(m[1]!));
+      if (!jobs) return json(res, 404, { error: "No such Printer" });
+      jobs.attach(parseDesignPage(((await readJson(req)) as Record<string, unknown>)?.url));
+      return json(res, 200, {});
+    }
+    if (req.method === "DELETE" && (m = path.match(/^\/api\/printers\/([^/]+)\/design-page$/))) {
+      const jobs = printJobs.get(decodeURIComponent(m[1]!));
+      if (!jobs) return json(res, 404, { error: "No such Printer" });
+      jobs.attach(null);
+      return json(res, 200, {});
     }
     if (req.method === "GET" && path === "/") return page(res, "control.html");
     if (req.method === "GET" && (m = path.match(/^\/scene\/([^/]+)$/))) {
@@ -189,6 +208,10 @@ export async function startApp(options: AppOptions): Promise<App> {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     },
   };
+}
+
+function linkOf(page: { url: string } | null): { url: string; shortUrl: string } | null {
+  return page && { url: page.url, shortUrl: shortUrl(page.url) };
 }
 
 function openStream(res: ServerResponse, streams: Map<string, Set<ServerResponse>>, key: string): void {

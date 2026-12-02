@@ -1,6 +1,7 @@
 // The Scene state: everything a Printer's Scene page shows, computed on the
 // server so the page only renders it.
 import type { Clock } from "./clock.ts";
+import { designPageView, type DesignPage, type DesignPageView } from "./design-page.ts";
 import type { PrinterConfig } from "./printer-store.ts";
 import type { Connection, PrinterConnectionState, PrinterStatus } from "./printer-connection.ts";
 import type { FinishedPrintJob } from "./print-jobs.ts";
@@ -30,6 +31,13 @@ export interface SceneState {
   card: SceneCard;
   printJobName: string | null;
   progress: Progress | null;
+  /**
+   * The Design Page for the bottom card (QR code + short URL); null hides the card.
+   * On the Done! and Printer idle cards it is the last finished Print Job's.
+   */
+  designPage: DesignPageView | null;
+  /** The Slideshow for the middle panel; null until a Design Page is fetched (#3), and the panel shows the Print Job name. */
+  slideshow: null;
   /** For the idle card. */
   lastFinishedPrintJob: FinishedPrintJob | null;
 }
@@ -37,6 +45,7 @@ export interface SceneState {
 /** What Print Job tracking adds to a Printer's status. */
 export interface PrintJobs {
   showingDone: boolean;
+  designPage: DesignPage | null;
   lastFinished: FinishedPrintJob | null;
 }
 
@@ -47,6 +56,8 @@ export function sceneState(
   clock: Clock,
 ): SceneState {
   const s = live.status;
+  const sceneCard = live.connection === "online" ? card(s, jobs) : "offline";
+  const designPage = sceneCard === "done" || sceneCard === "idle" ? (jobs.lastFinished?.designPage ?? null) : jobs.designPage;
   const online = live.connection === "online";
   let progress: Progress | null = null;
   // Offline, the last numbers are stale: show none rather than frozen ones.
@@ -65,9 +76,11 @@ export function sceneState(
   return {
     printer: { id: printer.id, name: printer.name },
     connection: live.connection,
-    card: online ? card(s, jobs) : "offline",
+    card: sceneCard,
     printJobName: printJobName(s),
     progress,
+    designPage: designPageView(designPage),
+    slideshow: null,
     lastFinishedPrintJob: jobs.lastFinished,
   };
 }

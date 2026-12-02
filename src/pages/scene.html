@@ -28,8 +28,12 @@
   .bar { height: 18px; background: rgba(255,255,255,.08); border-radius: 99px; overflow: hidden; }
   .bar > div { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--accent2)); border-radius: 99px; transition: width .6s; }
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 22px; font-size: 24px; }
-  .slideshow { flex: 1; }
-  .qr { min-height: 90px; padding: 20px; }
+  .slideshow { flex: 1; padding: 28px; display: flex; flex-direction: column; justify-content: center; }
+  .qr { padding: 20px; display: flex; gap: 20px; align-items: center; }
+  .qr[hidden] { display: none; }
+  .qr-code { flex: none; width: 170px; height: 170px; background: #fff; border-radius: 12px; padding: 10px; }
+  .qr-code svg { display: block; width: 100%; height: 100%; }
+  .short-url { font-size: 20px; color: var(--accent2); word-break: break-all; margin-top: 8px; }
   .job { font-size: 26px; font-weight: 700; margin-top: 6px; }
   /* State card: laid over the camera area, translucent so the camera stays visible behind it. */
   .state-card { position: absolute; left: 0; top: 0; width: 1340px; height: 1080px; display: grid; place-items: center; text-align: center; background: rgba(5, 6, 8, .55); }
@@ -58,8 +62,8 @@
         <div><div class="label">Nozzle · Bed</div><span id="temps" class="mono">–</span></div>
       </div>
     </div>
-    <div class="card slideshow"></div>
-    <div class="card qr"><div class="label">Now printing</div><div id="job" class="job"></div></div>
+    <div class="card slideshow"><div class="label">Now printing</div><div id="job" class="job"></div></div>
+    <div id="qr" class="card qr" hidden><div id="qr-code" class="qr-code"></div><div><div class="label">Get this Design</div><div id="short-url" class="short-url mono"></div></div></div>
   </div>
 </div>
 <script>
@@ -72,7 +76,9 @@
   function render(state) {
     $("printer").textContent = state.printer.name;
     $("job-state").textContent = state.connection === "online" ? "" : state.connection;
+    // No Slideshow yet (link-only Design Pages): the middle panel shows the Print Job name.
     $("job").textContent = state.printJobName ?? "";
+    renderDesignPage(state.designPage);
     const p = state.progress;
     $("percent").textContent = p ? p.percent : "–";
     $("bar").style.width = `${p ? p.percent : 0}%`;
@@ -81,6 +87,15 @@
     $("finish").textContent = p ? clock(p.finishAt) : "–";
     $("temps").textContent = p ? `${deg(p.nozzle)} · ${deg(p.bed)}` : "–";
     renderCard(state);
+  }
+
+  // The bottom card: QR code and short URL whenever a Design Page is attached.
+  let shownQr = null;
+  function renderDesignPage(page) {
+    $("qr").hidden = !page;
+    if (!page) return;
+    if (shownQr !== page.qrSvg) $("qr-code").innerHTML = shownQr = page.qrSvg;
+    $("short-url").textContent = page.shortUrl;
   }
 
   function renderCard(state) {

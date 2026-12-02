@@ -1,0 +1,207 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { FakePrinter } from "./support/fake-printer.ts";
+import { startTestApp, type EventStream, type TestApp } from "./support/test-app.ts";
+
+const X1C = { name: "X1C", ip: "127.0.0.1", serial: "00M09A350100123", accessCode: "31415926" };
+const BENCHY = "https://makerworld.com/en/models/123456?from=search#profileId-789";
+const BENCHY_SHORT = "makerworld.com/en/models/123456";
+
+describe("Design Page link and QR code", () => {
+  let printer: FakePrinter;
+  let app: TestApp;
+
+  afterEach(async () => {
+    await app?.dispose();
+    await printer?.stop();
+  });
+
+  async function onlineScene() {
+    printer = await FakePrinter.start({ serial: X1C.serial, accessCode: X1C.accessCode });
+    app = await startTestApp({ printerMqttPort: printer.port });
+    const { id } = await app.addPrinter(X1C);
+    const scene = app.sceneStates(id);
+    await scene.waitFor((s) => s.connection === "online");
+    return { id, scene };
+  }
+
+  async function startPrintJob(scene: EventStream<any>, name: string, percent = 10) {
+    await printer.report({ gcode_state: "RUNNING", subtask_name: name, mc_percent: percent });
+    return scene.waitFor((s) => s.printJobName === name && s.progress?.percent === percent);
+  }
+
+  it("Design Page pasted while printing → attaches to the current Print Job; the Scene shows its QR code and short URL", async () => {
+    const { id, scene } = await onlineScene();
+    await startPrintJob(scene, "benchy");
+
+    const res = await app.attachDesignPage(id, BENCHY);
+
+    expect(res.status).toBe(200);
+    const state = await scene.waitFor((s) => !!s.designPage);
+    expect(state.designPage).toMatchObject({ status: "link-only", url: BENCHY, shortUrl: BENCHY_SHORT });
+    expect(state.designPage.qrSvg).toMatch(/^<svg[\s\S]*<\/svg>$/);
+    const [control] = await app.listPrinters();
+    expect(control!.designPage).toMatchObject({ url: BENCHY, shortUrl: BENCHY_SHORT });
+  });
+
+  it("Design Page pasted while idle → held as next; attaches when the next Print Job starts", async () => {
+    const { id, scene } = await onlineScene();
+    await printer.report({ gcode_state: "IDLE" });
+    await scene.waitFor((s) => s.card === "idle");
+
+    await app.attachDesignPage(id, BENCHY);
+    const [held] = await app.listPrinters();
+    expect(held!.nextDesignPage).toMatchObject({ url: BENCHY, shortUrl: BENCHY_SHORT });
+    expect(held!.designPage).toBeNull();
+    expect(scene.latest.designPage).toBeNull();
+
+    const printing = await startPrintJob(scene, "benchy");
+    expect(printing.designPage).toMatchObject({ url: BENCHY, shortUrl: BENCHY_SHORT });
+    const [attached] = await app.listPrinters();
+    expect(attached!.designPage).toMatchObject({ url: BENCHY });
+    expect(attached!.nextDesignPage).toBeNull();
+  });
+
+  it("a new Print Job clears the previous Print Job's Design Page; the QR code goes", async () => {
+    const { id, scene } = await onlineScene();
+    await startPrintJob(scene, "benchy");
+    await app.attachDesignPage(id, BENCHY);
+    await scene.waitFor((s) => !!s.designPage);
+    await printer.report({ gcode_state: "FINISH", mc_percent: 100 });
+    await scene.waitFor((s) => s.card === "done");
+
+    const next = await startPrintJob(scene, "calibration cube", 1);
+
+    expect(next.designPage).toBeNull();
+  });
+
+  it("the job name changing while printing starts a new Print Job and clears the Design Page", async () => {
+    const { id, scene } = await onlineScene();
+    await startPrintJob(scene, "benchy");
+    await app.attachDesignPage(id, BENCHY);
+    await scene.waitFor((s) => !!s.designPage);
+
+    const next = await startPrintJob(scene, "calibration cube", 1);
+
+    expect(next.designPage).toBeNull();
+  });
+
+  it("a new Print Job takes the Design Page pasted as next instead of keeping the previous one", async () => {
+    const { id, scene } = await onlineScene();
+    await startPrintJob(scene, "benchy");
+    await app.attachDesignPage(id, BENCHY);
+    await printer.report({ gcode_state: "FAILED" });
+    await scene.waitFor((s) => s.card === "failed");
+
+    await app.attachDesignPage(id, "https://www.printables.com/model/3161-cube/");
+    const next = await startPrintJob(scene, "cube");
+
+    expect(next.designPage).toMatchObject({ url: "https://www.printables.com/model/3161-cube/", shortUrl: "printables.com/model/3161-cube" });
+  });
+
+  it("replacing and removing the Design Page mid-print updates the Scene live", async () => {
+    const { id, scene } = await onlineScene();
+    await startPrintJob(scene, "benchy");
+    await app.attachDesignPage(id, "https://makerworld.com/en/models/1");
+    const wrong = await scene.waitFor((s) => !!s.designPage);
+
+    await app.attachDesignPage(id, BENCHY);
+    const replaced = await scene.waitForNext((s) => s.designPage?.url === BENCHY);
+    expect(replaced.designPage.qrSvg).not.toBe(wrong.designPage.qrSvg);
+
+    const res = await app.removeDesignPage(id);
+    expect(res.status).toBe(200);
+    await scene.waitForNext((s) => s.designPage === null);
+    const [control] = await app.listPrinters();
+    expect(control!.designPage).toBeNull();
+  });
+
+  it("removing a Design Page held as next keeps it off the next Print Job", async () => {
+    const { id, scene } = await onlineScene();
+    await printer.report({ gcode_state: "IDLE" });
+    await scene.waitFor((s) => s.card === "idle");
+    await app.attachDesignPage(id, BENCHY);
+
+    await app.removeDesignPage(id);
+    const next = await startPrintJob(scene, "benchy");
+
+    expect(next.designPage).toBeNull();
+  });
+
+  it.each([
+    ["https://www.thingiverse.com/thing:763622", "thingiverse.com/thing:763622"],
+    ["http://example.org/my/design/", "example.org/my/design"],
+  ])("any site's URL (%s) gets a QR code and short URL", async (url, short) => {
+    const { id, scene } = await onlineScene();
+    await startPrintJob(scene, "benchy");
+
+    await app.attachDesignPage(id, url);
+
+    const state = await scene.waitFor((s) => !!s.designPage);
+    expect(state.designPage).toMatchObject({ status: "link-only", url, shortUrl: short });
+    expect(state.designPage.qrSvg).toMatch(/^<svg/);
+  });
+
+  it.each(["", "not a url", "ftp://example.org/x", "javascript:alert(1)"])("pasting %j is refused", async (url) => {
+    const { id, scene } = await onlineScene();
+    await startPrintJob(scene, "benchy");
+
+    const res = await app.attachDesignPage(id, url);
+
+    expect(res.status).toBe(400);
+    expect(scene.latest.designPage).toBeNull();
+  });
+
+  it("pasting for an unknown Printer is 404", async () => {
+    await onlineScene();
+
+    expect((await app.attachDesignPage("nope", BENCHY)).status).toBe(404);
+    expect((await app.removeDesignPage("nope")).status).toBe(404);
+  });
+
+  it("with a link-only Design Page there is no Slideshow; the middle panel has the Print Job name", async () => {
+    const { id, scene } = await onlineScene();
+    await startPrintJob(scene, "benchy");
+
+    await app.attachDesignPage(id, BENCHY);
+
+    const state = await scene.waitFor((s) => !!s.designPage);
+    expect(state.slideshow).toBeNull();
+    expect(state.printJobName).toBe("benchy");
+  });
+
+  it("Done! and Printer idle show the last finished Print Job's Design Page, also after a restart", async () => {
+    const { id, scene } = await onlineScene();
+    await startPrintJob(scene, "benchy");
+    await app.attachDesignPage(id, BENCHY);
+    await printer.report({ gcode_state: "FINISH", mc_percent: 100 });
+
+    const done = await scene.waitFor((s) => s.card === "done");
+    expect(done.designPage).toMatchObject({ url: BENCHY, shortUrl: BENCHY_SHORT });
+    expect(done.lastFinishedPrintJob.designPage).toEqual({ status: "link-only", url: BENCHY });
+    app.clock.advance(120_000);
+    const idle = await scene.waitFor((s) => s.card === "idle");
+    expect(idle.designPage).toMatchObject({ url: BENCHY });
+    await app.stop();
+
+    app = await startTestApp({ printerMqttPort: printer.port, configDir: app.configDir });
+    const restarted = await app.sceneStates(id).waitFor((s) => s.card === "idle");
+    expect(restarted.designPage).toMatchObject({ url: BENCHY, shortUrl: BENCHY_SHORT });
+    expect(restarted.lastFinishedPrintJob).toMatchObject({ name: "benchy", designPage: { url: BENCHY } });
+  });
+
+  it("Printer idle after a cancelled Print Job shows the last finished Print Job's Design Page, not the cancelled one's", async () => {
+    const { id, scene } = await onlineScene();
+    await startPrintJob(scene, "benchy");
+    await app.attachDesignPage(id, BENCHY);
+    await printer.report({ gcode_state: "FINISH", mc_percent: 100 });
+    await scene.waitFor((s) => s.card === "done");
+    await startPrintJob(scene, "cube");
+    await app.attachDesignPage(id, "https://example.org/cube");
+    await scene.waitFor((s) => s.designPage?.url === "https://example.org/cube");
+
+    await printer.report({ gcode_state: "IDLE" });
+
+    const idle = await scene.waitFor((s) => s.card === "idle");
+    expect(idle.designPage).toMatchObject({ url: BENCHY });
+  });
+});
