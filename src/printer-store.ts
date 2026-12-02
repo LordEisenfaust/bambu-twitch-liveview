@@ -1,6 +1,7 @@
 // The Printers the streamer set up, kept in a local JSON config file.
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
+import type { FinishedPrintJob } from "./print-jobs.ts";
 
 export interface PrinterConfig {
   /** Short id used in the Printer's Scene URL. */
@@ -15,11 +16,15 @@ export type NewPrinter = Omit<PrinterConfig, "id">;
 
 interface ConfigFile {
   printers: PrinterConfig[];
+  /** The last finished Print Job per Printer id, for the idle card. */
+  lastFinishedPrintJobs?: Record<string, FinishedPrintJob>;
 }
 
 export class PrinterStore {
   private printers: PrinterConfig[] = [];
+  private lastFinishedPrintJobs: Record<string, FinishedPrintJob> = {};
   private readonly path: string;
+  private saving: Promise<void> = Promise.resolve();
 
   private constructor(path: string) {
     this.path = path;
@@ -30,6 +35,7 @@ export class PrinterStore {
     try {
       const file = JSON.parse(await readFile(path, "utf8")) as Partial<ConfigFile>;
       store.printers = file.printers ?? [];
+      store.lastFinishedPrintJobs = file.lastFinishedPrintJobs ?? {};
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
@@ -51,6 +57,15 @@ export class PrinterStore {
     return saved;
   }
 
+  lastFinishedPrintJob(printerId: string): FinishedPrintJob | null {
+    return this.lastFinishedPrintJobs[printerId] ?? null;
+  }
+
+  async setLastFinishedPrintJob(printerId: string, job: FinishedPrintJob): Promise<void> {
+    this.lastFinishedPrintJobs[printerId] = job;
+    await this.save();
+  }
+
   private uniqueId(name: string): string {
     const base = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "printer";
     let id = base;
@@ -58,11 +73,21 @@ export class PrinterStore {
     return id;
   }
 
-  private async save(): Promise<void> {
-    const file: ConfigFile = { printers: this.printers };
-    await mkdir(dirname(this.path), { recursive: true });
-    const tmp = `${this.path}.tmp`;
-    await writeFile(tmp, JSON.stringify(file, null, 2) + "\n", { mode: 0o600 });
-    await rename(tmp, this.path);
+  /** Resolves once every change so far is on disk. */
+  async flush(): Promise<void> {
+    await this.saving.catch(() => {});
+  }
+
+  /** Writes the file; writes run one after another so they never interleave. */
+  private save(): Promise<void> {
+    const write = async () => {
+      const file: ConfigFile = { printers: this.printers, lastFinishedPrintJobs: this.lastFinishedPrintJobs };
+      await mkdir(dirname(this.path), { recursive: true });
+      const tmp = `${this.path}.tmp`;
+      await writeFile(tmp, JSON.stringify(file, null, 2) + "\n", { mode: 0o600 });
+      await rename(tmp, this.path);
+    };
+    this.saving = this.saving.catch(() => {}).then(write);
+    return this.saving;
   }
 }

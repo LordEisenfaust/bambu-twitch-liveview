@@ -60,8 +60,12 @@ export async function startApp(options: AppOptions): Promise<App> {
     const jobs = new PrintJobTracker({
       clock: options.clock,
       doneMs: options.doneCardMs ?? 2 * 60_000,
-      lastFinished: null,
-      onFinished: () => {},
+      lastFinished: store.lastFinishedPrintJob(printer.id),
+      onFinished: (job) => {
+        store.setLastFinishedPrintJob(printer.id, job).catch((error) => {
+          console.error(`Can't save the last finished Print Job of ${printer.id}:`, error);
+        });
+      },
       onChange: broadcast,
     });
     printJobs.set(printer.id, jobs);
@@ -152,6 +156,7 @@ export async function startApp(options: AppOptions): Promise<App> {
       }
       for (const jobs of printJobs.values()) jobs.close();
       await Promise.all([...connections.values()].map((c) => c.close()));
+      await store.flush();
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
     },

@@ -55,4 +55,19 @@ describe("State cards in the Scene", () => {
     const idle = await scene.waitFor((s) => s.card === "idle");
     expect(idle.lastFinishedPrintJob).toMatchObject({ name: "benchy" });
   });
+
+  it("the idle card still shows the last finished Print Job after an app restart", async () => {
+    const { id, scene } = await onlineScene();
+    await printer.report({ gcode_state: "RUNNING", subtask_name: "benchy", mc_percent: 98 });
+    await scene.waitFor((s) => s.progress?.percent === 98);
+    await printer.report({ gcode_state: "FINISH", mc_percent: 100 });
+    await scene.waitFor((s) => s.card === "done");
+    await app.stop();
+
+    app = await startTestApp({ printerMqttPort: printer.port, configDir: app.configDir });
+    await printer.report({ gcode_state: "IDLE", subtask_name: "", gcode_file: "" });
+
+    const idle = await app.sceneStates(id).waitFor((s) => s.card === "idle" && s.printJobName === null);
+    expect(idle.lastFinishedPrintJob).toEqual({ name: "benchy", finishedAt: "2026-12-02T20:24:00.000Z" });
+  });
 });
