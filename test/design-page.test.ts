@@ -144,6 +144,71 @@ describe("Design Page link and QR code", () => {
     expect(control!.designPage).toBeNull();
   });
 
+  it("removing the Design Page on Done! takes it off the Scene and off the last finished Print Job, also after a restart", async () => {
+    const { id, scene } = await onlineScene();
+    await startPrintJob(scene, "benchy");
+    await app.attachDesignPage(id, BENCHY);
+    await printer.report({ gcode_state: "FINISH", mc_percent: 100 });
+    await scene.waitFor((s) => s.card === "done" && !!s.designPage);
+
+    expect((await app.removeDesignPage(id)).status).toBe(200);
+
+    const done = await scene.waitForNext((s) => s.designPage === null);
+    expect(done.card).toBe("done");
+    expect(done.lastFinishedPrintJob.designPage).toBeNull();
+    expect((await app.listPrinters())[0]!.designPage).toBeNull();
+    await app.stop();
+    app = await startTestApp({ printerMqttPort: printer.port, configDir: app.configDir });
+    const restarted = await app.sceneStates(id).waitFor((s) => s.card === "idle");
+    expect(restarted.designPage).toBeNull();
+  });
+
+  it("replacing the Design Page the Scene shows on Printer idle fixes the last finished Print Job's link", async () => {
+    const { id, scene } = await onlineScene();
+    await startPrintJob(scene, "benchy");
+    await app.attachDesignPage(id, "https://example.org/wrong");
+    await printer.report({ gcode_state: "FINISH", mc_percent: 100 });
+    await scene.waitFor((s) => s.card === "done");
+    app.clock.advance(120_000);
+    await scene.waitFor((s) => s.card === "idle" && !!s.designPage);
+
+    expect((await app.attachDesignPage(id, BENCHY, "scene")).status).toBe(200);
+
+    const idle = await scene.waitForNext((s) => s.designPage?.url === BENCHY);
+    expect(idle.lastFinishedPrintJob.designPage).toEqual({ status: "link-only", url: BENCHY });
+    const [control] = await app.listPrinters();
+    expect(control).toMatchObject({ designPage: { url: BENCHY }, nextDesignPage: null });
+  });
+
+  it("on Printer idle with a Design Page held as next, Remove takes the next one first, then the one on the Scene", async () => {
+    const { id, scene } = await onlineScene();
+    await startPrintJob(scene, "benchy");
+    await app.attachDesignPage(id, BENCHY);
+    await printer.report({ gcode_state: "FINISH", mc_percent: 100 });
+    await scene.waitFor((s) => s.card === "done");
+    await app.attachDesignPage(id, "https://example.org/next");
+
+    await app.removeDesignPage(id);
+    expect((await app.listPrinters())[0]).toMatchObject({ designPage: { url: BENCHY }, nextDesignPage: null });
+    await app.removeDesignPage(id);
+    expect((await app.listPrinters())[0]).toMatchObject({ designPage: null, nextDesignPage: null });
+    await scene.waitFor((s) => s.designPage === null);
+  });
+
+  it("the Scene's and the next Print Job's Design Pages can be removed separately", async () => {
+    const { id, scene } = await onlineScene();
+    await startPrintJob(scene, "benchy");
+    await app.attachDesignPage(id, BENCHY);
+    await printer.report({ gcode_state: "FINISH", mc_percent: 100 });
+    await scene.waitFor((s) => s.card === "done");
+    await app.attachDesignPage(id, "https://example.org/next");
+
+    await app.removeDesignPage(id, "scene");
+
+    await scene.waitFor((s) => s.designPage === null);
+    expect((await app.listPrinters())[0]).toMatchObject({ designPage: null, nextDesignPage: { url: "https://example.org/next" } });
+  });
+
   it("removing a Design Page held as next keeps it off the next Print Job", async () => {
     const { id, scene } = await onlineScene();
     await printer.report({ gcode_state: "IDLE" });

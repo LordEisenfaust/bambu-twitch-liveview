@@ -13,6 +13,7 @@ import { PlatePreviews } from "./plate-previews.ts";
 import type { Connection } from "./printer-connection.ts";
 import { PrinterStore, type PrinterConfig } from "./printer-store.ts";
 import { printJobState, type PrintJobState } from "./print-job-state.ts";
+import type { DesignPageTarget } from "./print-jobs.ts";
 import { sceneState, type Progress } from "./scene-state.ts";
 
 export type { ControlDesignPage } from "./design-page-fetches.ts";
@@ -48,7 +49,7 @@ export interface ControlState {
     printJobState: PrintJobState | null;
     printJobName: string | null;
     progress: Progress | null;
-    /** The Design Page attached to the current Print Job. */
+    /** The Design Page the Scene shows: the current Print Job's, or on Done! / Printer idle the last finished one's. */
     designPage: ControlDesignPage | null;
     /** The Design Page pasted while no Print Job was running, for the next Print Job. */
     nextDesignPage: ControlDesignPage | null;
@@ -65,6 +66,13 @@ export interface SceneCamera {
 export interface App {
   url: string;
   close(): Promise<void>;
+}
+
+/** Which Design Page a Control Page request acts on; absent means the default (see PrintJobTracker). */
+function parseTarget(value: unknown): DesignPageTarget | null {
+  if (value === undefined || value === null || value === "") return null;
+  if (value === "scene" || value === "next") return value;
+  throw new BadRequest(`Unknown Design Page target: ${String(value)}`);
 }
 
 /** Handles a request for one Printer, named by the route's first path segment. */
@@ -146,9 +154,11 @@ export async function startApp(options: AppOptions): Promise<App> {
       method: "PUT",
       path: /^\/api\/printers\/([^/]+)\/design-page$/,
       async handle(req, res, printer) {
-        const designPage = parseDesignPage(((await readJson(req)) as Record<string, unknown>)?.url);
+        const body = (await readJson(req)) as Record<string, unknown>;
+        const designPage = parseDesignPage(body?.url);
+        const target = parseTarget(body?.for);
         fetchDesignPage(printer.id, designPage);
-        printers.get(printer.id)!.printJobs.attach(designPage);
+        printers.get(printer.id)!.printJobs.attach(designPage, target);
         json(res, 200, {});
       },
     },
@@ -167,8 +177,9 @@ export async function startApp(options: AppOptions): Promise<App> {
     {
       method: "DELETE",
       path: /^\/api\/printers\/([^/]+)\/design-page$/,
-      handle(_req, res, printer) {
-        printers.get(printer.id)!.printJobs.attach(null);
+      handle(req, res, printer) {
+        const target = parseTarget(new URL(req.url ?? "/", "http://x").searchParams.get("for"));
+        printers.get(printer.id)!.printJobs.remove(target);
         json(res, 200, {});
       },
     },

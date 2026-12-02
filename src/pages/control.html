@@ -104,8 +104,8 @@
           <input name="url" placeholder="https://makerworld.com/…" autocomplete="off"></label>
         <div class="actions">
           <button data-submit-design-page>Attach</button>
+          <button class="secondary" data-target="scene" data-replace-scene hidden>Replace the one on the Scene</button>
           <button type="button" class="secondary" data-retry-design-page="${esc(id)}" hidden>Retry fetch</button>
-          <button type="button" class="secondary" data-remove-design-page="${esc(id)}" hidden>Remove Design Page</button>
         </div>
         <span class="form-error"></span>
       </form>`;
@@ -121,18 +121,24 @@
       fetched: `<div class="hint">Fetched: ${esc(page.title)} · ${page.imageCount} image${page.imageCount === 1 ? "" : "s"}</div>`,
       failed: `<div class="error">Couldn't fetch: ${esc(page.error)}. The Scene shows the link only.</div>`,
     })[page.fetch] ?? "";
+    const row = (label, page, target) => page
+      ? `<div>${label}: ${link(page)} <button type="button" class="secondary" data-remove-design-page="${target}">Remove</button></div>${fetched(page)}`
+      : "";
     const failed = [p.designPage, p.nextDesignPage].some((page) => page?.fetch === "failed");
+    // `designPage` is what the Scene shows: on Done! and Printer idle, the last finished Print Job's.
     form.querySelector(".design-page-status").innerHTML =
-      (p.designPage ? `<div>Design Page: ${link(p.designPage)}</div>${fetched(p.designPage)}` : "") +
-      (p.nextDesignPage ? `<div>Next Print Job's Design Page: ${link(p.nextDesignPage)}</div>${fetched(p.nextDesignPage)}` : "");
+      row("On the Scene", p.designPage, "scene") + row("Next Print Job's", p.nextDesignPage, "next");
     form.querySelector("[data-retry-design-page]").hidden = !failed;
-    const has = Boolean(p.designPage || p.nextDesignPage);
-    form.querySelector("[data-submit-design-page]").textContent = has ? "Replace" : "Attach";
-    form.querySelector("[data-remove-design-page]").hidden = !has;
+    const printing = PRINTING.has(p.printJobState);
+    form.querySelector("[data-submit-design-page]").textContent = printing && p.designPage ? "Replace" : "Attach";
+    form.querySelector("[data-replace-scene]").hidden = printing || !p.designPage;
   }
 
-  async function designPageRequest(form, init) {
-    const res = await fetch(`/api/printers/${encodeURIComponent(form.dataset.printer)}/design-page`, init);
+  const PRINTING = new Set(["slicing", "preparing", "printing", "paused"]);
+
+  async function designPageRequest(form, init, target) {
+    const query = target ? `?for=${encodeURIComponent(target)}` : "";
+    const res = await fetch(`/api/printers/${encodeURIComponent(form.dataset.printer)}/design-page${query}`, init);
     form.querySelector(".form-error").textContent = res.ok ? "" : (await res.json()).error;
     return res.ok;
   }
@@ -144,7 +150,7 @@
     const ok = await designPageRequest(form, {
       method: "PUT",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ url: form.elements.url.value }),
+      body: JSON.stringify({ url: form.elements.url.value, for: e.submitter?.dataset.target }),
     });
     if (ok) form.elements.url.value = "";
   });
@@ -175,7 +181,7 @@
     const { copy, edit, remove, removeDesignPage, retryDesignPage } = e.target.dataset ?? {};
     const section = e.target.closest("section");
     if (copy) navigator.clipboard?.writeText(copy);
-    if (removeDesignPage) await designPageRequest(e.target.closest("form"), { method: "DELETE" });
+    if (removeDesignPage) await designPageRequest(e.target.closest("form"), { method: "DELETE" }, removeDesignPage);
     if (retryDesignPage) {
       const form = e.target.closest("form");
       const res = await fetch(`/api/printers/${encodeURIComponent(form.dataset.printer)}/design-page/retry`, { method: "POST" });

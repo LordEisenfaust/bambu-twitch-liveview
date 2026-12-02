@@ -13,6 +13,9 @@ export interface FinishedPrintJob {
   designPage: DesignPage | null;
 }
 
+/** Which Design Page the Control Page acts on: the one the Scene shows, or the next Print Job's. */
+export type DesignPageTarget = "scene" | "next";
+
 export interface PrintJobTrackerOptions {
   clock: Clock;
   /** How long the Done! card shows before the Scene turns to Printer idle. */
@@ -73,13 +76,34 @@ export class PrintJobTracker {
   }
 
   /**
-   * Attaches a Design Page pasted on the Control Page: to the running Print Job,
-   * or, while none is running, as the next Print Job's. Null removes it.
+   * Attaches a Design Page pasted on the Control Page to `target`: the Print
+   * Job the Scene shows, or the next Print Job. By default: to the running
+   * Print Job, or, while none is running, as the next Print Job's.
    */
-  attach(page: DesignPage | null): void {
-    if (this.printing) this.current = page;
+  attach(page: DesignPage, target: DesignPageTarget | null = null): void {
+    if ((target ?? (this.printing ? "scene" : "next")) === "scene") this.setShown(page);
     else this.next = page;
     this.options.onChange();
+  }
+
+  /**
+   * Removes the Design Page of `target`. By default: the running Print Job's;
+   * while none is running, the one held as next, else the one the Scene shows.
+   */
+  remove(target: DesignPageTarget | null = null): void {
+    if ((target ?? (this.printing || !this.next ? "scene" : "next")) === "scene") this.setShown(null);
+    else this.next = null;
+    this.options.onChange();
+  }
+
+  /** Sets the Design Page the Scene shows: the last finished Print Job's on Done! / Printer idle, else the current one's. */
+  private setShown(page: DesignPage | null): void {
+    if (!this.showingLastFinished) {
+      this.current = page;
+    } else if (this.finished) {
+      this.finished = { ...this.finished, designPage: page };
+      this.options.onLastFinishedChange(this.finished);
+    }
   }
 
   /**

@@ -68,10 +68,14 @@ export interface TestApp {
   /** Removes a Printer. Returns the HTTP status. */
   removePrinter(id: string): Promise<number>;
   listPrinters(): Promise<ControlPrinter[]>;
-  /** Pastes a Design Page URL for a Printer on the Control Page; resolves with the HTTP response. */
-  attachDesignPage(printerId: string, url: string): Promise<Response>;
-  /** Removes the Printer's Design Page on the Control Page. */
-  removeDesignPage(printerId: string): Promise<Response>;
+  /**
+   * Pastes a Design Page URL for a Printer on the Control Page; resolves with the HTTP response.
+   * By default it attaches to the running Print Job, else as the next one's; `for` picks the
+   * Design Page the Scene shows or the next Print Job's explicitly.
+   */
+  attachDesignPage(printerId: string, url: string, target?: DesignPageTarget): Promise<Response>;
+  /** Removes the Printer's Design Page on the Control Page; `for` as for attaching. */
+  removeDesignPage(printerId: string, target?: DesignPageTarget): Promise<Response>;
   /** Retries the failed Design Page fetch on the Control Page. */
   retryDesignPage(printerId: string): Promise<Response>;
   sceneStates(printerId: string): EventStream<any>;
@@ -81,6 +85,9 @@ export interface TestApp {
   /** Stops the app and deletes its config dir. */
   dispose(): Promise<void>;
 }
+
+/** Which Design Page an attach or remove acts on: the one the Scene shows, or the next Print Job's. */
+export type DesignPageTarget = "scene" | "next";
 
 export interface NewPrinter {
   name: string;
@@ -166,15 +173,15 @@ export async function startTestApp(options: TestAppOptions): Promise<TestApp> {
       const res = await fetch(`${app.url}/api/printers`);
       return (await res.json()).printers;
     },
-    attachDesignPage(printerId, url) {
+    attachDesignPage(printerId, url, target) {
       return fetch(`${app.url}/api/printers/${printerId}/design-page`, {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ url }),
+        body: JSON.stringify({ url, for: target }),
       });
     },
-    removeDesignPage(printerId) {
-      return fetch(`${app.url}/api/printers/${printerId}/design-page`, { method: "DELETE" });
+    removeDesignPage(printerId, target) {
+      return fetch(`${app.url}/api/printers/${printerId}/design-page${target ? `?for=${target}` : ""}`, { method: "DELETE" });
     },
     retryDesignPage(printerId) {
       return fetch(`${app.url}/api/printers/${printerId}/design-page/retry`, { method: "POST" });
