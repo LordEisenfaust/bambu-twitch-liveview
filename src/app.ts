@@ -16,6 +16,7 @@ export interface AppOptions {
   clock: Clock;
   /** Port of the Printers' local MQTT broker; 8883 on a real Printer. */
   printerMqttPort: number;
+  /** First reconnect delay after the Printer connection drops; doubles per failed attempt. */
   printerReconnectMs: number;
   /** How long the Done! card shows before the Scene turns to Printer idle. */
   doneCardMs?: number;
@@ -73,7 +74,9 @@ export async function startApp(options: AppOptions): Promise<App> {
       printer.id,
       new PrinterConnection(printer, {
         port: options.printerMqttPort,
+        clock: options.clock,
         reconnectMs: options.printerReconnectMs,
+        maxReconnectMs: 60_000,
         onChange: (state) => {
           jobs.observe(state.status, printJobName(state.status));
           broadcast();

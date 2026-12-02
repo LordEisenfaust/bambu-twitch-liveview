@@ -70,4 +70,46 @@ describe("State cards in the Scene", () => {
     const idle = await app.sceneStates(id).waitFor((s) => s.card === "idle" && s.printJobName === null);
     expect(idle.lastFinishedPrintJob).toEqual({ name: "benchy", finishedAt: "2026-12-02T20:24:00.000Z" });
   });
+
+  it("dropping the Printer connection shows Printer offline without frozen numbers; the app reconnects with backoff and the card clears", async () => {
+    const { scene } = await onlineScene();
+    await printer.report({ gcode_state: "RUNNING", subtask_name: "benchy", mc_percent: 50 });
+    await scene.waitFor((s) => s.progress?.percent === 50);
+    printer.refuseLogins = true;
+    const attempts = printer.loginAttempts;
+
+    printer.dropConnections();
+    const offline = await scene.waitForNext((s) => s.card === "offline");
+    expect(offline.progress).toBeNull();
+
+    // Retries come after 1 s, then 2 s, then 4 s (test-app reconnect base: 1 s).
+    await expectNoLoginAfter(999);
+    await expectLoginAfter(1, attempts + 1);
+    await expectNoLoginAfter(1_999);
+    await expectLoginAfter(1, attempts + 2);
+    await expectNoLoginAfter(3_999);
+    printer.refuseLogins = false;
+    app.clock.advance(1);
+
+    const back = await scene.waitForNext((s) => s.connection === "online" && s.progress?.percent === 50);
+    expect(back.card).toBeNull();
+  });
+
+  async function expectNoLoginAfter(ms: number) {
+    const before = printer.loginAttempts;
+    app.clock.advance(ms);
+    await sleep(150);
+    expect(printer.loginAttempts).toBe(before);
+  }
+
+  async function expectLoginAfter(ms: number, expected: number) {
+    app.clock.advance(ms);
+    const deadline = Date.now() + 5000;
+    while (printer.loginAttempts < expected && Date.now() < deadline) await sleep(10);
+    expect(printer.loginAttempts).toBe(expected);
+    // Let the app see the refusal and schedule its next retry.
+    await sleep(150);
+  }
 });
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

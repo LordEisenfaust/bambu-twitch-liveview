@@ -4,7 +4,7 @@
 // request with the full status.
 import { createServer, type Server } from "node:tls";
 import type { AddressInfo } from "node:net";
-import { Aedes } from "aedes";
+import { Aedes, type Client } from "aedes";
 import selfsigned from "selfsigned";
 
 export type PrintReport = Record<string, unknown>;
@@ -31,6 +31,11 @@ export class FakePrinter {
   readonly accessCode: string;
   /** Every message a client published to the request topic, parsed. */
   readonly requests: unknown[] = [];
+  /** How many times a client tried to log in, accepted or not. */
+  loginAttempts = 0;
+  /** While true, every login is refused, as if the Printer were not answering properly. */
+  refuseLogins = false;
+  private readonly clients = new Set<Client>();
   private status: PrintReport;
   private readonly requestedPort: number;
   private broker!: Aedes;
@@ -59,6 +64,11 @@ export class FakePrinter {
     await this.publish({ print: { command: "push_status", ...delta } });
   }
 
+  /** Drops every client connection but keeps listening, like a network blip. */
+  dropConnections(): void {
+    for (const client of this.clients) client.close();
+  }
+
   async stop(): Promise<void> {
     // Closing the broker disconnects its clients, which lets the server close.
     await new Promise<void>((resolve) => this.broker.close(() => resolve()));
@@ -68,11 +78,14 @@ export class FakePrinter {
   private async listen(): Promise<void> {
     this.broker = await Aedes.createBroker();
     this.broker.authenticate = (_client, username, password, callback) => {
-      const ok = username === "bblp" && password?.toString() === this.accessCode;
+      this.loginAttempts++;
+      const ok = !this.refuseLogins && username === "bblp" && password?.toString() === this.accessCode;
       if (ok) return callback(null, true);
       const error = Object.assign(new Error("Bad user name or password"), { returnCode: 4 });
       callback(error as never, false);
     };
+    this.broker.on("client", (client) => this.clients.add(client));
+    this.broker.on("clientDisconnect", (client) => this.clients.delete(client));
     this.broker.on("publish", (packet, client) => {
       if (!client || packet.topic !== `device/${this.serial}/request`) return;
       const message = JSON.parse(packet.payload.toString());

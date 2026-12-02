@@ -58,6 +58,7 @@ describe("Print Job progress in the Scene", () => {
       port,
       status: { gcode_state: "RUNNING", mc_percent: 71, layer_num: 160, total_layer_num: 225 },
     });
+    app.clock.advance(1_000);
 
     const state = await scene.waitFor((s) => s.connection === "online" && s.progress?.percent === 71);
     expect(state.progress).toMatchObject({ layer: 160, totalLayers: 225 });

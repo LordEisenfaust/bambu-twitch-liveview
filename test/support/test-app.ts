@@ -92,7 +92,7 @@ export async function startTestApp(options: TestAppOptions): Promise<TestApp> {
     configPath: join(configDir, "config.json"),
     clock,
     printerMqttPort: options.printerMqttPort,
-    printerReconnectMs: 100,
+    printerReconnectMs: 1000,
   });
 
   const stop = async () => {
@@ -150,10 +150,19 @@ export class EventStream<T> {
   }
 
   /** Resolves with the first event (already received or future) matching the predicate. */
-  async waitFor(predicate: (event: T) => boolean, timeoutMs = 5000): Promise<T> {
+  waitFor(predicate: (event: T) => boolean, timeoutMs = 5000): Promise<T> {
+    return this.waitFrom(0, predicate, timeoutMs);
+  }
+
+  /** Like `waitFor`, but only considers events that arrive from now on. */
+  waitForNext(predicate: (event: T) => boolean, timeoutMs = 5000): Promise<T> {
+    return this.waitFrom(this.events.length, predicate, timeoutMs);
+  }
+
+  private async waitFrom(start: number, predicate: (event: T) => boolean, timeoutMs: number): Promise<T> {
     const deadline = Date.now() + timeoutMs;
     for (;;) {
-      const found = this.events.find(predicate);
+      const found = this.events.slice(start).find(predicate);
       if (found !== undefined) return found;
       const left = deadline - Date.now();
       if (left <= 0) {

@@ -47,8 +47,10 @@ export function sceneState(
   clock: Clock,
 ): SceneState {
   const s = live.status;
+  const online = live.connection === "online";
   let progress: Progress | null = null;
-  if (s.mc_percent !== undefined) {
+  // Offline, the last numbers are stale: show none rather than frozen ones.
+  if (online && s.mc_percent !== undefined) {
     const remainingMinutes = num(s.mc_remaining_time);
     progress = {
       percent: num(s.mc_percent),
@@ -63,7 +65,7 @@ export function sceneState(
   return {
     printer: { id: printer.id, name: printer.name },
     connection: live.connection,
-    card: card(s, jobs),
+    card: online ? card(s, jobs) : "offline",
     printJobName: printJobName(s),
     progress,
     lastFinishedPrintJob: jobs.lastFinished,

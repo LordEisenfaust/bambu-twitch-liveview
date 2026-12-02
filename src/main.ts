@@ -9,7 +9,7 @@ const app = await startApp({
   configPath: process.env.CONFIG ?? fileURLToPath(new URL("../data/config.json", import.meta.url)),
   clock: systemClock,
   printerMqttPort: 8883,
-  printerReconnectMs: 5000,
+  printerReconnectMs: 1000,
 });
 
 console.log(`Control Page: ${app.url}/`);
