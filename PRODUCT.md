@@ -40,7 +40,7 @@ Local only and all in one. The app talks only to the Printer on the local networ
 - Planned: a side-by-side Scene for two Printers (#2), a `!model` chat command (#1).
 - Fixed Scene layout "A, Sidebar": camera ~70% on the left; right column with Print Job progress on top, Slideshow in the middle, QR code and short URL at the bottom. The current colours and fonts are placeholders (issue #7).
 - Terminology is fixed in `GLOSSARY.md` (Scene, Slideshow, Control Page, Printer, Print Job, Design, Design Page); use those words in code, docs and UI copy.
-- Undecided: the Control Page's language and whether it gets the Scene's visual family.
+- The Control Page is German like the Scene and uses the Scene's visual family at UI scale (decided 2026-12-02). Error messages the server sends (connection, camera relay, Design Page fetch) are still English.
 
 ## Brand Commitments
 

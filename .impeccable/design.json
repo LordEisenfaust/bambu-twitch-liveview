@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-02T18:07:37+00:00",
-  "title": "Design System: bambu-twitch-liveview Scene",
+  "generatedAt": "2026-12-02T18:19:42+00:00",
+  "title": "Design System: bambu-twitch-liveview",
   "extensions": {
     "colorMeta": {
       "column": {
@@ -49,6 +49,21 @@
           "#eeeef1"
         ]
       },
+      "raised-hover": {
+        "role": "neutral",
+        "displayName": "Raised Hover",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#252527",
+          "#414146",
+          "#606166",
+          "#818189",
+          "#a4a4aa",
+          "#c8c8cd",
+          "#eeeef1"
+        ],
+        "canonical": "#2c2c33"
+      },
       "track": {
         "role": "neutral",
         "displayName": "Track Grey",
@@ -63,6 +78,36 @@
           "#c8c8ce",
           "#eeeef2"
         ]
+      },
+      "field": {
+        "role": "neutral",
+        "displayName": "Field Black",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#252526",
+          "#424243",
+          "#616163",
+          "#828285",
+          "#a5a5a7",
+          "#c9c9cb",
+          "#eeeef0"
+        ],
+        "canonical": "#0f0f12"
+      },
+      "field-border-hover": {
+        "role": "neutral",
+        "displayName": "Track Hover",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#252528",
+          "#414146",
+          "#606067",
+          "#81818a",
+          "#a4a4ab",
+          "#c8c8ce",
+          "#eeeef2"
+        ],
+        "canonical": "#3d3d46"
       },
       "text": {
         "role": "neutral",
@@ -79,6 +124,21 @@
           "#eeeeef"
         ]
       },
+      "text-hover": {
+        "role": "neutral",
+        "displayName": "Pressed White",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252526",
+          "#424243",
+          "#616162",
+          "#828284",
+          "#a5a5a6",
+          "#c9c9ca",
+          "#eeeeef"
+        ],
+        "canonical": "#d4d4da"
+      },
       "muted": {
         "role": "neutral",
         "displayName": "Muted Grey",
@@ -93,6 +153,21 @@
           "#c8c8ce",
           "#eeeef2"
         ]
+      },
+      "placeholder": {
+        "role": "neutral",
+        "displayName": "Placeholder Grey",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#252528",
+          "#414146",
+          "#606067",
+          "#81818a",
+          "#a4a4ab",
+          "#c8c8ce",
+          "#eeeef2"
+        ],
+        "canonical": "#8b8b95"
       },
       "faint": {
         "role": "neutral",
@@ -251,6 +326,30 @@
       "key": {
         "displayName": "Key",
         "purpose": "Muted sentence-case key above each value; the on-stream floor."
+      },
+      "ui-heading": {
+        "displayName": "UI Heading",
+        "purpose": "Control Page title, once."
+      },
+      "ui-title": {
+        "displayName": "UI Title",
+        "purpose": "Control Page section titles: Printer name, Kamera-Relay, Drucker hinzufügen."
+      },
+      "ui-body": {
+        "displayName": "UI Body",
+        "purpose": "Control Page default and input text."
+      },
+      "ui-button": {
+        "displayName": "UI Button",
+        "purpose": "Control Page buttons."
+      },
+      "ui-small": {
+        "displayName": "UI Small",
+        "purpose": "Status, meta, job line, labels, hints, errors, group titles."
+      },
+      "ui-key": {
+        "displayName": "UI Key",
+        "purpose": "Key above an attached link; the Control Page floor."
       }
     },
     "shadows": [
@@ -285,12 +384,25 @@
         "name": "slide-settle",
         "value": "transform 7s linear; scale 1.06 to 1",
         "purpose": "Image slides slowly settle while shown."
+      },
+      {
+        "name": "ui-state",
+        "value": "background-color .15s ease, opacity .15s ease, border-color .15s ease",
+        "purpose": "Control Page button and input hover, focus and disabled changes."
       }
     ],
     "breakpoints": [
       {
         "name": "stage",
-        "value": "1920x1080 fixed"
+        "value": "1920x1080 fixed (Scene)"
+      },
+      {
+        "name": "dock",
+        "value": "~350px (Control Page in an OBS Custom Browser Dock; fluid, rows wrap)"
+      },
+      {
+        "name": "control-max",
+        "value": "620px (Control Page column max width)"
       }
     ]
   },
@@ -342,28 +454,75 @@
       "description": "Slideshow stats slide entry: raised icon tile, number, muted German label.",
       "html": "<div class=\"ds-stat\"><div class=\"ds-stat-icon\"><svg class=\"ds-icon\" viewBox=\"0 0 24 24\"><path d=\"M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 7.5 2.8C19.5 15.4 12 20 12 20z\"/></svg></div><div class=\"ds-stat-value\">1.284</div><div class=\"ds-stat-label\">Likes</div></div>",
       "css": ":host{--column:#08080a;--platter:#18181c;--platter-raised:#232329;--track:#2e2e35;--text:#f5f5f7;--muted:#a1a1aa;--faint:#6e6e78;--live:#4c9bff;--paused:#ffcc4d;--failed:#ff5f57;--done:#3ddc84;--offline:#a1a1aa;--ease-out:cubic-bezier(.16,1,.3,1);font-family:Geist,system-ui,sans-serif;font-variant-numeric:tabular-nums;color:var(--text)} .ds-icon{width:1em;height:1em;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round} .ds-stat{display:flex;flex-direction:column;align-items:center;width:160px} .ds-stat-icon{width:64px;height:64px;border-radius:20px;background:var(--platter-raised);display:grid;place-items:center;font-size:32px;color:var(--muted);margin-bottom:18px} .ds-stat-value{font-size:40px;font-weight:600;letter-spacing:-.02em;line-height:1} .ds-stat-label{font-size:20px;color:var(--muted);margin-top:8px}"
+    },
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "One per form; Paper White so Live Blue stays reserved for live progress.",
+      "html": "<button class=\"ds-btn-primary\">Drucker hinzufügen</button>",
+      "css": ".ds-btn-primary{font:600 14px/1.2 Geist,system-ui,sans-serif;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 14px;border:0;border-radius:10px;cursor:pointer;transition:background-color .15s ease,opacity .15s ease;background:#f5f5f7;color:#08080a}.ds-btn-primary:hover{background:#d4d4da}.ds-btn-primary:focus-visible{outline:2px solid #f5f5f7;outline-offset:2px;}.ds-btn-primary:disabled{opacity:.5;cursor:progress}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Raised Graphite action: Kopieren, Bearbeiten, Abbrechen, Link entfernen.",
+      "html": "<button class=\"ds-btn-secondary\">Bearbeiten</button>",
+      "css": ".ds-btn-secondary{font:600 14px/1.2 Geist,system-ui,sans-serif;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 14px;border:0;border-radius:10px;cursor:pointer;transition:background-color .15s ease,opacity .15s ease;background:#232329;color:#f5f5f7}.ds-btn-secondary:hover{background:#2c2c33}.ds-btn-secondary:focus-visible{outline:2px solid #f5f5f7;outline-offset:2px;}"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Destructive action in Signal Red text on Raised Graphite; confirmed inline.",
+      "html": "<button class=\"ds-btn-danger\">Drucker entfernen</button>",
+      "css": ".ds-btn-danger{font:600 14px/1.2 Geist,system-ui,sans-serif;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 14px;border:0;border-radius:10px;cursor:pointer;transition:background-color .15s ease,opacity .15s ease;background:#232329;color:#ff5f57}.ds-btn-danger:hover{background:rgba(255,95,87,.16)}.ds-btn-danger:focus-visible{outline:2px solid #f5f5f7;outline-offset:2px;}"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Field Black well with a muted label above; border turns Paper White on focus.",
+      "html": "<label class=\"ds-label\">IP-Adresse <input class=\"ds-input\" placeholder=\"192.168.1.50\"></label>",
+      "css": ".ds-label{display:block;font:500 13px/1.45 Geist,system-ui,sans-serif;color:#a1a1aa;width:280px}.ds-input{display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:8px 10px;border:1px solid #2e2e35;border-radius:10px;background:#0f0f12;color:#f5f5f7;font:500 14px/1.3 Geist,system-ui,sans-serif;font-variant-numeric:tabular-nums;transition:border-color .15s ease}.ds-input::placeholder{color:#8b8b95}.ds-input:hover{border-color:#3d3d46}.ds-input:focus{outline:none;border-color:#f5f5f7}"
+    },
+    {
+      "name": "Connection Status",
+      "kind": "chip",
+      "description": "Control Page Printer head: icon in the state colour, German word in Paper White.",
+      "html": "<div class=\"ds-head\"><span class=\"ds-h2\">X1C</span><span class=\"ds-status\" style=\"--s:#3ddc84\"><svg viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"5\" fill=\"currentColor\"/></svg>Verbunden</span></div><div class=\"ds-head\"><span class=\"ds-h2\">P1S Werkstatt</span><span class=\"ds-status\" style=\"--s:#a1a1aa\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"><path d=\"M2 8.5a15 15 0 0 1 4.2-2.6M10 5.1A15 15 0 0 1 22 8.5M5.5 12.3a10 10 0 0 1 3.4-1.9M14.6 10.6a10 10 0 0 1 3.9 1.7M9 16a5 5 0 0 1 6 0M12 19.5h.01M3 3l18 18\"/></svg>Nicht erreichbar</span></div>",
+      "css": ".ds-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;width:300px;padding:16px;background:#18181c;border-radius:18px;margin-bottom:8px;font-family:Geist,system-ui,sans-serif;color:#f5f5f7}.ds-h2{font-size:17px;font-weight:700;letter-spacing:-.01em}.ds-status{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:500}.ds-status svg{width:15px;height:15px;color:var(--s);align-self:center}"
+    },
+    {
+      "name": "Scene-URL Tile",
+      "kind": "custom",
+      "refersTo": "scene-url-tile",
+      "description": "The OBS Browser Source URL as a Raised Graphite tile with a copy button.",
+      "html": "<div class=\"ds-url\"><div class=\"ds-url-tile\">http://127.0.0.1:36669/scene/x1c</div><button class=\"ds-url-btn\">Kopieren</button></div>",
+      "css": ".ds-url{display:flex;gap:8px;width:320px;font-family:Geist,system-ui,sans-serif}.ds-url-tile{flex:1;min-width:0;padding:8px 10px;border-radius:10px;background:#232329;color:#f5f5f7;font-size:14px;line-height:1.3;overflow-wrap:anywhere;user-select:all}.ds-url-btn{flex:none;min-width:92px;font:600 14px/1.2 Geist,system-ui,sans-serif;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 14px;border:0;border-radius:10px;cursor:pointer;transition:background-color .15s ease,opacity .15s ease;background:#232329;color:#f5f5f7}.ds-url-btn:hover{background:#2c2c33}.ds-url-btn:focus-visible{outline:2px solid #f5f5f7;outline-offset:2px;}"
     }
   ],
   "narrative": {
     "northStar": "The Live Activity Sidebar",
-    "overview": "The Scene is the category standard played straight: a near-black column on the right of a 1920×1080 stream, holding three soft graphite platters, beside a camera that runs edge to edge on the left. Everything in the column behaves like a system Live Activity: one big number, one solid bar, a few labelled facts, all in white Geist with tabular figures. The camera is the show; the column is a quiet instrument next to it.\n\nDensity is low and sizes are broadcast sizes. Every glyph is set to survive a stream encoder, a downscale and a phone screen, so the smallest on-stream text is 19px and the hero numeral is 136px. Colour is almost absent: greys carry structure, one blue carries live progress, and four state colours appear only when the Printer's state changes, always paired with a drawn icon and a German word.\n\nThe system refuses neon glows, gradient bars, dashboard chrome and frosted glass. It is fixed, not themeable.",
+    "overview": "**Creative North Star: \"The Live Activity Sidebar\"**\n\nThe Scene is the category standard played straight: a near-black column on the right of a 1920×1080 stream, holding three soft graphite platters, beside a camera that runs edge to edge on the left. Everything in the column behaves like a system Live Activity: one big number, one solid bar, a few labelled facts, all in white Geist with tabular figures. The camera is the show; the column is a quiet instrument next to it.\n\nThe system runs at two scales from one palette, one family and one icon sprite. Broadcast scale is the Scene: every glyph survives a stream encoder, a downscale and a phone screen, so the smallest on-stream text is 19px and the hero numeral is 136px. UI scale is the Control Page, which only the streamer sees, in a browser or a narrow OBS dock: the same Column Black page and Graphite Platters, shrunk to 12–20px type, 18px platters and 10px controls. Colour is almost absent at both scales: greys carry structure, one blue carries live progress, and four state colours appear only for state, always paired with a drawn icon and a German word.\n\nThe system refuses neon glows, gradient bars, dashboard chrome and frosted glass. It is dark only and fixed, not themeable.",
     "keyCharacteristics": [
-      "Fixed 1920×1080 canvas; camera 1340px wide, column 580px.",
-      "Three platters (progress, Slideshow, QR) at 32px radius on a near-black column.",
-      "White Geist with tabular figures; units set smaller and muted beside their numbers.",
+      "Two scales, one system: broadcast (Scene, fixed 1920×1080) and UI (Control Page, 350px dock up to a 620px column).",
+      "Graphite platters on Column Black, separated by lightness, never by shadow or border.",
+      "White Geist with tabular figures everywhere; units set smaller and muted beside their numbers.",
       "One accent (blue) for live progress; state colours only for state, never decoration.",
-      "State cards float over the camera's lower-left corner so the print stays visible.",
-      "All on-stream copy is German."
+      "Actions are Paper White or Raised Graphite, never blue.",
+      "All copy, on stream and off, is German; domain names stay as the product uses them (Scene, Design-Seite, Drucker)."
     ],
     "rules": [
       {
         "name": "The One Voice Rule",
-        "body": "Live Blue appears only on live progress (bar fill and the printing status icon). It never colours a heading, link, border or decoration.",
+        "body": "Live Blue appears only on live progress (bar fill and the printing status icon). It never colours a heading, link, border, button or decoration. Primary actions are Paper White for this reason.",
         "section": "colors"
       },
       {
         "name": "The Colour Comes With A Word Rule",
-        "body": "A state colour is never shown alone: it always sits next to a drawn icon and a German state word (\"Druckt\", \"Pausiert\", \"Fehlgeschlagen\", \"Fertig\", \"Bereit\", \"Offline\"). Colour-blind viewers read the word.",
+        "body": "A state colour is never shown alone: it always sits next to a drawn icon and a German word (\"Druckt\", \"Pausiert\", \"Fehlgeschlagen\", \"Fertig\", \"Bereit\", \"Offline\", \"Verbunden\", \"Nicht verfügbar\"). Colour-blind viewers read the word.",
         "section": "colors"
       },
       {
@@ -372,43 +531,52 @@
         "section": "colors"
       },
       {
+        "name": "The Red Means Broken Rule",
+        "body": "Red marks something that is wrong and needs the streamer: an error line, a destructive action, a missing camera relay. Waiting, connecting and unreachable are grey.",
+        "section": "colors"
+      },
+      {
         "name": "The Muted Unit Rule",
-        "body": "Units (%, h, min, / total layers) are set at 0.62em of their number, weight 500, muted, letter-spacing 0. The number carries the weight; the unit recedes.",
+        "body": "Units (%, h, min, / total layers) are set at 0.62em of their number, weight 500, muted, letter-spacing 0. The number carries the weight; the unit recedes. On the Control Page the number is bold Paper White and the unit and key words stay muted at the same size.",
         "section": "typography"
       },
       {
         "name": "The Tabular Rule",
-        "body": "`font-variant-numeric: tabular-nums` is set on the body; every figure on the Scene is tabular.",
+        "body": "`font-variant-numeric: tabular-nums` is set on the body of both pages; every figure is tabular.",
         "section": "typography"
       },
       {
         "name": "The Floor Rule",
-        "body": "Nothing on stream is smaller than 19px.",
+        "body": "Nothing on stream is smaller than 19px. The Control Page, off stream, floors at 12px.",
         "section": "typography"
       },
       {
         "name": "The Flat Column Rule",
-        "body": "Nothing in the column casts a shadow. Depth there is tonal.",
+        "body": "Nothing in the Scene's column and nothing on the Control Page casts a shadow. Depth there is tonal.",
         "section": "elevation"
       }
     ],
     "dos": [
-      "**Do** keep Live Blue for live progress only (The One Voice Rule).",
-      "**Do** pair every state colour with a drawn icon and a German word.",
-      "**Do** set units at 0.62em, weight 500, muted, beside their number.",
-      "**Do** keep every figure tabular and every on-stream word German, sentence case.",
-      "**Do** nest radii: card 36px > platter 32px > QR 22px > tile 20px.",
-      "**Do** use the expo ease-out (`cubic-bezier(.16, 1, .3, 1)`) for entrances and value changes.",
-      "**Do** say why in words when numbers are missing, instead of showing dashes."
+      "Do keep Live Blue for live progress only (The One Voice Rule); primary buttons are Paper White on Column Black.",
+      "Do pair every state colour with a drawn icon and a German word.",
+      "Do keep red for errors, destructive actions and an unavailable camera relay; connecting and unreachable are grey.",
+      "Do set units at 0.62em, weight 500, muted, beside their number on the Scene.",
+      "Do keep every figure tabular and every word German, sentence case.",
+      "Do nest radii: card 36px > platter 32px > QR 22px > tile 20px on the Scene; platter 18px > control 10px on the Control Page.",
+      "Do use the expo ease-out (`cubic-bezier(.16, 1, .3, 1)`) for entrances and value changes; UI state changes take 0.15s ease.",
+      "Do say why in words when numbers are missing, instead of showing dashes.",
+      "Do confirm destructive actions inline on the Control Page; never rely on a native dialog.",
+      "Do let every Control Page row wrap so it works in a 350px dock."
     ],
     "donts": [
-      "**Don't** use gradient fills on bars or platters; the bar is one solid colour.",
-      "**Don't** add neon glows, coloured shadows or RGB accents.",
-      "**Don't** use frosted `backdrop-filter` glass on platters or cards.",
-      "**Don't** put shadows or borders on platters in the column.",
-      "**Don't** use uppercase or letter-spaced labels; keys are sentence case at 19px.",
-      "**Don't** set anything on stream below 19px.",
-      "**Don't** cover the column or the centre of the camera with a state card."
+      "Don't use gradient fills on bars or platters; the bar is one solid colour.",
+      "Don't add neon glows, coloured shadows or RGB accents.",
+      "Don't use frosted `backdrop-filter` glass on platters or cards.",
+      "Don't put shadows or borders on platters, on the Scene or the Control Page.",
+      "Don't use uppercase or letter-spaced labels; keys are sentence case.",
+      "Don't set anything on stream below 19px, or anything on the Control Page below 12px.",
+      "Don't cover the column or the centre of the camera with a state card.",
+      "Don't colour a button, link or focus ring blue."
     ]
   }
 }
