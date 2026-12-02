@@ -72,7 +72,7 @@ export interface App {
 function parseTarget(value: unknown): DesignPageTarget | null {
   if (value === undefined || value === null || value === "") return null;
   if (value === "scene" || value === "next") return value;
-  throw new BadRequest(`Unknown Design Page target: ${String(value)}`);
+  throw new BadRequest(`Unbekanntes Ziel für die Design-Seite: ${String(value)}`);
 }
 
 /** Handles a request for one Printer, named by the route's first path segment. */
@@ -168,7 +168,7 @@ export async function startApp(options: AppOptions): Promise<App> {
       handle(_req, res, printer) {
         const { printJobs } = printers.get(printer.id)!;
         const failed = [printJobs.designPage, printJobs.nextDesignPage].filter((p) => designPageFetches.failed(p));
-        if (failed.length === 0) return json(res, 409, { error: "No failed Design Page fetch to retry" });
+        if (failed.length === 0) return json(res, 409, { error: "Es gibt keine fehlgeschlagene Design-Seite zum erneuten Laden." });
         for (const designPage of failed) fetchDesignPage(printer.id, designPage!);
         broadcastControlState();
         json(res, 200, {});
@@ -217,7 +217,7 @@ export async function startApp(options: AppOptions): Promise<App> {
       path: /^\/api\/scenes\/([^/]+)\/plate-preview\.png$/,
       handle(req, res, printer) {
         const png = platePreviews.png(printer.id, Number(new URL(req.url ?? "/", "http://x").searchParams.get("n")));
-        if (!png) return json(res, 404, { error: "No plate preview" });
+        if (!png) return json(res, 404, { error: "Keine Plattenvorschau" });
         res.writeHead(200, { "content-type": "image/png", "cache-control": "no-cache" });
         res.end(png);
       },
@@ -252,17 +252,18 @@ export async function startApp(options: AppOptions): Promise<App> {
       const m = req.method === method ? path.match(pattern) : null;
       if (!m) continue;
       const printer = store.get(decodeURIComponent(m[1]!));
-      if (!printer) return json(res, 404, { error: "No such Printer" });
+      if (!printer) return json(res, 404, { error: "Diesen Drucker gibt es nicht." });
       return handle(req, res, printer);
     }
-    json(res, 404, { error: "Not found" });
+    json(res, 404, { error: "Nicht gefunden" });
   }
 
   const server = createServer(async (req, res) => {
     try {
       await route(req, res);
     } catch (error) {
-      if (error instanceof BadRequest || error instanceof SyntaxError || error instanceof InvalidDesignPageUrl) return json(res, 400, { error: error.message });
+      if (error instanceof SyntaxError) return json(res, 400, { error: "Die Anfrage ist kein gültiges JSON." });
+      if (error instanceof BadRequest || error instanceof InvalidDesignPageUrl) return json(res, 400, { error: error.message });
       json(res, 500, { error: (error as Error).message });
     }
   });

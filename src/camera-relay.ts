@@ -157,14 +157,14 @@ export class CameraRelay {
         status: "unavailable",
         error:
           error.code === "ENOENT"
-            ? `go2rtc not found (${this.options.binary}); the camera won't show. See the README to install it.`
-            : `go2rtc couldn't be started: ${error.message}`,
+            ? `go2rtc nicht gefunden (${this.options.binary}): Die Scene zeigt keine Kamera. Installation: siehe README.`
+            : `go2rtc konnte nicht gestartet werden: ${error.message}`,
       });
     });
     child.once("exit", (code, signal) => {
       if (this.child !== child) return; // stopped on purpose
       this.child = null;
-      this.setState({ status: "starting", error: `go2rtc stopped (${signal ?? `exit code ${code}`}); restarting` });
+      this.setState({ status: "starting", error: `go2rtc wurde beendet (${signal ?? `Exit-Code ${code}`}) und startet neu.` });
       this.restartTimer = setTimeout(() => {
         this.restartTimer = null;
         if (!this.closed && !this.child) this.startChild();

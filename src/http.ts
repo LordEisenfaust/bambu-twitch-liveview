@@ -35,12 +35,15 @@ export async function readJson(req: IncomingMessage): Promise<unknown> {
   return JSON.parse(body || "{}");
 }
 
+/** The Control Page's names for the Printer settings, for error messages. */
+const FIELD_NAMES = { name: "Name", ip: "IP-Adresse", serial: "Seriennummer", accessCode: "LAN-Zugangscode" };
+
 /** The Printer settings in a Control Page form; throws BadRequest for a missing field. */
 export function parseNewPrinter(body: unknown): NewPrinter {
   const b = body as Record<string, unknown>;
-  const field = (key: string) => {
+  const field = (key: keyof typeof FIELD_NAMES) => {
     const value = typeof b?.[key] === "string" ? (b[key] as string).trim() : "";
-    if (!value) throw new BadRequest(`Missing ${key}`);
+    if (!value) throw new BadRequest(`${FIELD_NAMES[key]} fehlt.`);
     return value;
   };
   return { name: field("name"), ip: field("ip"), serial: field("serial"), accessCode: field("accessCode") };

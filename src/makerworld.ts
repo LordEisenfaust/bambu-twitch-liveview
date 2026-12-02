@@ -40,7 +40,7 @@ export class MakerWorldSource implements DesignPageSource {
     try {
       return parseDesign(await this.get(`/en/models/${id}`, "text/html", nextDataDesign));
     } catch (error) {
-      throw new Error(`MakerWorld design endpoint: ${endpointError}; Design Page: ${(error as Error).message}`);
+      throw new Error(`MakerWorld-Design-Schnittstelle: ${endpointError}; Design-Seite: ${(error as Error).message}`);
     }
   }
 
@@ -52,7 +52,7 @@ export class MakerWorldSource implements DesignPageSource {
     });
     const body = await res.text();
     if (!res.ok) {
-      const blocked = res.status === 403 && /cloudflare|challenge|Just a moment/i.test(body) ? " (blocked by Cloudflare)" : "";
+      const blocked = res.status === 403 && /cloudflare|challenge|Just a moment/i.test(body) ? " (von Cloudflare blockiert)" : "";
       throw new Error(`HTTP ${res.status}${blocked}`);
     }
     return parse(body);
@@ -61,14 +61,14 @@ export class MakerWorldSource implements DesignPageSource {
 
 function nextDataDesign(html: string): unknown {
   const m = html.match(/<script[^>]*\bid="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
-  if (!m) throw new Error("no __NEXT_DATA__ in the page");
+  if (!m) throw new Error("keine __NEXT_DATA__ in der Seite");
   return (JSON.parse(m[1]!) as { props?: { pageProps?: { design?: unknown } } })?.props?.pageProps?.design;
 }
 
 /** Reads the fields the Slideshow needs from a MakerWorld design object. */
 function parseDesign(raw: unknown): Design {
   const d = raw as Record<string, any> | null | undefined;
-  if (!d || typeof d.title !== "string" || !d.title) throw new Error("no design data in the response");
+  if (!d || typeof d.title !== "string" || !d.title) throw new Error("keine Design-Daten in der Antwort");
   const pictures: unknown[] = Array.isArray(d.designExtension?.design_pictures) ? d.designExtension.design_pictures : [];
   const images = [d.coverUrl, ...pictures.map((p) => (p as { url?: unknown })?.url)].filter(
     (u): u is string => typeof u === "string" && /^https?:\/\//.test(u),

@@ -108,6 +108,6 @@ export class PrinterConnection {
 
 function describeError(error: Error & { code?: unknown }): string {
   // CONNACK return codes 4 (bad user name or password) and 5 (not authorized).
-  if (error.code === 4 || error.code === 5) return "Wrong access code: the Printer refused the login.";
-  return `Can't reach the Printer (${error.message}). Check the IP address and that the Printer is on.`;
+  if (error.code === 4 || error.code === 5) return "Falscher LAN-Zugangscode: Der Drucker hat die Anmeldung abgelehnt.";
+  return `Drucker nicht erreichbar (${error.message}). Prüfe die IP-Adresse und ob der Drucker eingeschaltet ist.`;
 }

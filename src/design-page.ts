@@ -44,9 +44,9 @@ export function parseDesignPage(input: unknown): DesignPage {
   try {
     url = new URL(text);
   } catch {
-    throw new InvalidDesignPageUrl("Not a URL");
+    throw new InvalidDesignPageUrl("Das ist kein Link.");
   }
-  if (url.protocol !== "http:" && url.protocol !== "https:") throw new InvalidDesignPageUrl("Not a web URL");
+  if (url.protocol !== "http:" && url.protocol !== "https:") throw new InvalidDesignPageUrl("Das ist kein Web-Link (http oder https).");
   return { status: "link-only", url: text };
 }
 
