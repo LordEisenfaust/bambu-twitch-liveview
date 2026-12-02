@@ -2,17 +2,11 @@
 // and the requests refused with a 400.
 import { readFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { Message } from "./message.ts";
+import { MessageError } from "./message.ts";
 import type { NewPrinter } from "./printer-store.ts";
 
 /** A request the app refuses with a 400, and the message the Control Page shows for it. */
-export class BadRequest extends Error {
-  readonly reason: Message;
-  constructor(reason: Message) {
-    super(reason.code);
-    this.reason = reason;
-  }
-}
+export class BadRequest extends MessageError {}
 
 export async function page(res: ServerResponse, file: string): Promise<void> {
   const html = await readFile(new URL(`./pages/${file}`, import.meta.url), "utf8");

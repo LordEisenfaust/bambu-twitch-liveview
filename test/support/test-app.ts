@@ -94,6 +94,8 @@ export interface TestApp {
   retryDesignPage(printerId: string): Promise<Response>;
   /** Chooses the Language on the Control Page. */
   setLanguage(code: string): Promise<Response>;
+  /** A Language's texts as the pages load them. */
+  languageTexts(code: string): Promise<unknown>;
   sceneStates(printerId: string): EventStream<any>;
   controlStates(): EventStream<ControlState>;
   /** Stops the app; keeps the config dir for a restart. */
@@ -121,7 +123,7 @@ export interface ControlState {
 /** A message the server sends for the pages to translate. */
 export interface Message {
   code: string;
-  params?: Record<string, string | number>;
+  params?: Record<string, string | number | Message>;
 }
 
 export interface ControlPrinter {
@@ -219,6 +221,9 @@ export async function startTestApp(options: TestAppOptions): Promise<TestApp> {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ code }),
       });
+    },
+    async languageTexts(code) {
+      return (await fetch(`${app.url}/api/languages/${encodeURIComponent(code)}`)).json();
     },
     sceneStates(printerId) {
       const stream = new EventStream<any>(`${app.url}/api/scenes/${printerId}/events`);

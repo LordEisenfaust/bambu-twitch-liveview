@@ -5,14 +5,14 @@ import { fileURLToPath } from "node:url";
 import type { AddressInfo } from "node:net";
 import { CameraRelay, type CameraRelayOptions, type CameraRelayState } from "./camera-relay.ts";
 import type { Clock } from "./clock.ts";
-import { InvalidDesignPageUrl, parseDesignPage, type DesignPage } from "./design-page.ts";
+import { parseDesignPage, type DesignPage } from "./design-page.ts";
 import { DesignPageFetches, type ControlDesignPage } from "./design-page-fetches.ts";
 import { BadRequest, font, json, page, parseNewPrinter, readJson } from "./http.ts";
 import { Languages, REFERENCE_LANGUAGE, type LanguageChoice } from "./languages.ts";
 import { LivePrinters } from "./live-printers.ts";
 import { LiveStreams } from "./live-streams.ts";
 import { PlatePreviews } from "./plate-previews.ts";
-import { message, type Message } from "./message.ts";
+import { message, MessageError, type Message } from "./message.ts";
 import type { Connection } from "./printer-connection.ts";
 import { PrinterStore, type PrinterConfig } from "./printer-store.ts";
 import { printJobState, type PrintJobState } from "./print-job-state.ts";
@@ -293,7 +293,7 @@ export async function startApp(options: AppOptions): Promise<App> {
       await route(req, res);
     } catch (error) {
       if (error instanceof SyntaxError) return json(res, 400, { error: message("error.invalidJson") });
-      if (error instanceof BadRequest || error instanceof InvalidDesignPageUrl) return json(res, 400, { error: error.reason });
+      if (error instanceof MessageError) return json(res, 400, { error: error.reason });
       json(res, 500, { error: message("error.unexpected", { detail: (error as Error).message }) });
     }
   });

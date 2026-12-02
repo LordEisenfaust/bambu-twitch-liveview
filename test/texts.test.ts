@@ -12,10 +12,7 @@ const read = (path: string) => readFileSync(new URL(path, src), "utf8");
 const language = (code: string) => JSON.parse(read(`pages/languages/${code}.json`)) as { texts: Record<string, string> };
 
 function usedKeys(): Set<string> {
-  const files = [
-    ...readdirSync(src).filter((f) => f.endsWith(".ts")),
-    ...readdirSync(new URL("pages/", src)).filter((f) => f.endsWith(".html")).map((f) => `pages/${f}`),
-  ];
+  const files = readdirSync(src, { recursive: true, encoding: "utf8" }).filter((f) => /\.(ts|html)$/.test(f));
   return new Set(files.flatMap((file) => [...read(file).matchAll(KEY)].map((m) => m[1]!)));
 }
 

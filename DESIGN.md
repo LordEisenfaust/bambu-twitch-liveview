@@ -368,6 +368,10 @@ Drawn inline SVG symbols in a per-page sprite on a 24×24 viewBox: 2px round-cap
 - **Read-only:** text in Muted Grey.
 - **Error:** a 13px Signal Red line under the form, shown only when it has text.
 
+### Language Menu (Control Page)
+- A native select at the right of the page head (the page title left; the row wraps in a narrow dock), styled like a field at 13px: Field Black, 1px Track Grey border, 10px radius, 6px 28px 6px 10px padding, a drawn Muted Grey chevron instead of the system arrow. Hover and focus as Inputs.
+- Each Language is listed in its own name ("English", "Deutsch"); an incomplete one adds how much is translated ("Français · 65 %"), which disappears at 100%.
+
 ### Scene-URL Tile (Control Page)
 - The URL the streamer pastes into OBS, as a Raised Graphite tile (10px radius, 8px 10px, 14px Paper White, selects all on click, focusable), with a secondary "Kopieren" button (min 92px) beside it. The button confirms with "Kopiert", or "Markiert" when the clipboard is blocked and the text is selected instead, then returns after 1.5s.
 

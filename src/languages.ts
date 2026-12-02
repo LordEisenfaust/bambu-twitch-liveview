@@ -41,7 +41,10 @@ export class Languages {
     this.files = files;
   }
 
-  /** Reads every Language file in `dir`; a file that isn't a valid Language file is skipped with a warning. */
+  /**
+   * Reads every Language file in `dir`; a file that isn't a valid Language file is skipped with a warning.
+   * Throws without a valid `en.json`: English is the reference every other Language falls back to.
+   */
   static async load(dir: string): Promise<Languages> {
     const files = new Map<string, LanguageFile>();
     for (const file of (await readdir(dir)).sort()) {
@@ -57,6 +60,7 @@ export class Languages {
     return new Languages(files);
   }
 
+  /** Whether there is a Language with this code. */
   has(code: string): boolean {
     return this.files.has(code);
   }

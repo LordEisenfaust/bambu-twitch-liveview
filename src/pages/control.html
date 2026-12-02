@@ -142,8 +142,12 @@
   const t = (key, params = {}) => fill(language?.texts[key] ?? key, params, String);
   /** A text as HTML: the text is escaped, params are HTML the caller made safe. */
   const tHtml = (key, params = {}) => fill(esc(language?.texts[key] ?? key), params, String);
-  /** A message from the server ({ code, params }) as plain text. */
-  const say = (msg) => (msg ? t(msg.code, msg.params) : "");
+  /** A message from the server ({ code, params }) as plain text; a param can be a message itself. */
+  const messageText = (msg) => {
+    if (!msg) return "";
+    const params = Object.fromEntries(Object.entries(msg.params ?? {}).map(([name, value]) => [name, value?.code ? messageText(value) : value]));
+    return t(msg.code, params);
+  };
   /** HTML params of texts set through data-html. */
   const HTML_PARAMS = { "control.cameraHint": { setting: "<strong>LAN Only Liveview</strong>" } };
 
@@ -154,12 +158,12 @@
     for (const el of root.querySelectorAll("[data-html]")) el.innerHTML = tHtml(el.dataset.html, HTML_PARAMS[el.dataset.html]);
     for (const el of root.querySelectorAll("[data-placeholder]")) el.placeholder = t(el.dataset.placeholder);
     for (const el of root.querySelectorAll("[data-aria-label]")) el.setAttribute("aria-label", t(el.dataset.ariaLabel));
-    for (const el of root.querySelectorAll("[data-message]")) el.textContent = say(JSON.parse(el.dataset.message || "null"));
+    for (const el of root.querySelectorAll("[data-message]")) el.textContent = messageText(JSON.parse(el.dataset.message || "null"));
   }
   /** Shows a server message (or nothing) in a form's error line; it re-labels on a Language switch. */
   function showError(el, msg) {
     el.dataset.message = msg ? JSON.stringify(msg) : "";
-    el.textContent = say(msg);
+    el.textContent = messageText(msg);
   }
   async function errorOf(res) {
     return res.ok ? null : ((await res.json().catch(() => null))?.error ?? { code: "error.unexpected", params: { detail: `HTTP ${res.status}` } });
@@ -185,8 +189,11 @@
     }
     select.value = current;
   }
-  document.getElementById("language").addEventListener("change", (e) => {
-    fetch("/api/language", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: e.target.value }) });
+  // The page re-labels when the server pushes the new Language; if the switch fails, the menu shows the current one again.
+  document.getElementById("language").addEventListener("change", async (e) => {
+    const body = JSON.stringify({ code: e.target.value });
+    const res = await fetch("/api/language", { method: "PUT", headers: { "content-type": "application/json" }, body }).catch(() => null);
+    if (!res?.ok) e.target.value = language.code;
   });
 
   const PRINT_JOB_STATES = {
@@ -219,7 +226,7 @@
     document.getElementById("camera-relay").innerHTML = relay.status === "running" ? "" : `
       <section><div class="head"><h2>${esc(t("control.cameraRelay"))}</h2>${status(relayWord)}</div>
       ${relay.status === "unavailable" ? `<p class="hint">${esc(t("control.cameraRelay.hint"))}</p>` : ""}
-      ${relay.error ? errorLine(esc(say(relay.error))) : ""}</section>`;
+      ${relay.error ? errorLine(esc(messageText(relay.error))) : ""}</section>`;
     printers = new Map(state.printers.map((p) => [p.id, p]));
     for (const section of [...list.children]) {
       if (!printers.has(section.dataset.id)) section.remove();
@@ -248,7 +255,7 @@
       section.querySelector(".info").innerHTML = `
         <div class="head"><h2>${esc(p.name)}</h2>${status([connectionIcon, connectionWord ? t(connectionWord) : p.connection, connectionColour])}</div>
         <div class="meta">${esc(p.ip)} · ${esc(p.serial)}</div>
-        ${p.error ? errorLine(esc(say(p.error))) : ""}
+        ${p.error ? errorLine(esc(messageText(p.error))) : ""}
         ${job ? `<div class="job" style="--status: var(${JOB_COLOURS[job] ?? "--offline"})">
           <div class="job-line"><span><b>${esc(PRINT_JOB_STATES[job] ? t(PRINT_JOB_STATES[job]) : job)}</b>${p.printJobName ? ` · ${esc(p.printJobName)}` : ""}</span>
           ${p.progress ? `<span><b>${p.progress.percent}</b> % · ${esc(t("control.layer"))} <b>${p.progress.layer}</b>/${p.progress.totalLayers}</span>` : ""}</div>
@@ -304,7 +311,7 @@
       "not-fetched": () => hint("control.designPage.notFetched"),
       fetching: () => hint("control.designPage.fetching"),
       fetched: () => hint(page.imageCount === 1 ? "control.designPage.fetchedOne" : "control.designPage.fetchedMany", { title: page.title, count: page.imageCount }),
-      failed: () => errorLine(esc(t("control.designPage.failed", { reason: say(page.error) }))),
+      failed: () => errorLine(esc(t("control.designPage.failed", { reason: messageText(page.error) }))),
     })[page.fetch]?.() ?? "";
     const row = (label, page, target) => page
       ? `<div class="attached"><div><div class="attached-key">${esc(t(label))}</div>${link(page)}${fetched(page)}</div>
@@ -402,10 +409,10 @@
   });
 
   // States are handled one after another, each in its Language, so a switch never renders half-translated.
-  let handled = Promise.resolve();
+  let rendering = Promise.resolve();
   new EventSource("/api/control/events").onmessage = (e) => {
     const state = JSON.parse(e.data);
-    handled = handled.then(() => useLanguage(state.language.current)).then(() => render(state)).catch((error) => console.error(error));
+    rendering = rendering.then(() => useLanguage(state.language.current)).then(() => render(state)).catch((error) => console.error(error));
   };
 </script>
 </body>

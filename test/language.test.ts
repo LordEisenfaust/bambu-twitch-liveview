@@ -68,7 +68,7 @@ describe("Choosing the Language on the Control Page", () => {
     app = await startTestApp({ printerMqttPort: 1, languagesDir: dir });
 
     const state = await app.controlStates().waitFor(() => true);
-    const fr = await (await fetch(`${app.url}/api/languages/fr`)).json();
+    const fr = await app.languageTexts("fr");
 
     expect(state.language.available).toContainEqual({ code: "fr", name: "Français", percent: 75 });
     expect(fr).toEqual({

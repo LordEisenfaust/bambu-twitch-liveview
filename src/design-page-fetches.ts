@@ -3,7 +3,7 @@
 // Scene only ever sees the Design Page itself.
 import { shortUrl, type Design, type DesignPage } from "./design-page.ts";
 import { DesignPageSources } from "./design-page-sources.ts";
-import { message, type Message } from "./message.ts";
+import { message, MessageError, type Message } from "./message.ts";
 
 /** A Design Page as the Control Page shows it: what was fetched, or why the fetch failed. */
 export interface ControlDesignPage {
@@ -45,8 +45,9 @@ export class DesignPageFetches {
         onFetched({ status: "fetched", url: page.url, design });
       },
       (error: unknown) => {
-        const detail = (error as Error)?.message ?? String(error);
-        this.unfinished.set(page, { status: "failed", error: message("error.designPageFetchFailed", { detail }) });
+        const reason =
+          error instanceof MessageError ? error.reason : message("error.designPageFetchFailed", { detail: (error as Error)?.message ?? String(error) });
+        this.unfinished.set(page, { status: "failed", error: reason });
         this.onFailed();
       },
     );

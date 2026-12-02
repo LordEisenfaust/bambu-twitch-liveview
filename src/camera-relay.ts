@@ -165,7 +165,7 @@ export class CameraRelay {
     child.once("exit", (code, signal) => {
       if (this.child !== child) return; // stopped on purpose
       this.child = null;
-      this.setState({ status: "starting", error: message("error.go2rtcStopped", { detail: signal ?? `exit code ${code}` }) });
+      this.setState({ status: "starting", error: signal ? message("error.go2rtcKilled", { signal }) : message("error.go2rtcExited", { code: String(code) }) });
       this.restartTimer = setTimeout(() => {
         this.restartTimer = null;
         if (!this.closed && !this.child) this.startChild();

@@ -73,6 +73,20 @@ describe("The Language on the pages", () => {
     await expect.poll(() => error.textContent()).toMatch(/^Drucker nicht erreichbar/);
   });
 
+  it("a failed Design Page fetch is explained in the chosen Language, down to why MakerWorld refused", async () => {
+    app = await startTestApp({ printerMqttPort: 1 });
+    const { id } = await app.addPrinter(X1C);
+    await app.setLanguage("de");
+    const page = await open(app.url);
+
+    await app.attachDesignPage(id, "https://makerworld.com/en/models/1400373");
+
+    await expect.poll(() => page.locator(".design-page .error").textContent()).toBe(
+      "Konnte nicht geladen werden: MakerWorld-Design-Schnittstelle: HTTP 404; " +
+        "Design-Seite: HTTP 403 (von Cloudflare blockiert). Die Scene zeigt nur den Link.",
+    );
+  });
+
   it("an incomplete Language shows how much is translated, and English fills its gaps", async () => {
     const dir = await languagesWith({ "fr.json": { name: "Français", format: "fr-FR", texts: { "control.addPrinter": "Ajouter une imprimante" } } });
     app = await startTestApp({ printerMqttPort: 1, languagesDir: dir });

@@ -388,10 +388,10 @@
 
   const events = new EventSource(`/api/scenes/${encodeURIComponent(id)}/events`);
   // States are handled one after another, each in its Language, so a switch never renders half-translated.
-  let handled = Promise.resolve();
+  let rendering = Promise.resolve();
   events.onmessage = (e) => {
     const state = JSON.parse(e.data);
-    handled = handled.then(() => show(state)).catch((error) => console.error(error));
+    rendering = rendering.then(() => show(state)).catch((error) => console.error(error));
   };
   async function show(state) {
     if (state.language) await useLanguage(state.language);
