@@ -46,6 +46,8 @@ export class FakeClock implements Clock {
 
 export interface TestAppOptions {
   printerMqttPort: number;
+  /** Port of the Printers' FTPS server; defaults to one nothing listens on (no plate preview). */
+  printerFtpsPort?: number;
   clock?: FakeClock;
   /** Reuse a config dir to simulate an app restart. */
   configDir?: string;
@@ -114,6 +116,7 @@ export async function startTestApp(options: TestAppOptions): Promise<TestApp> {
     configPath: join(configDir, "config.json"),
     clock,
     printerMqttPort: options.printerMqttPort,
+    printerFtpsPort: options.printerFtpsPort ?? 1,
     printerReconnectMs: 1000,
     makerWorldUrl: designPageSite.url,
     cameraRelay: {

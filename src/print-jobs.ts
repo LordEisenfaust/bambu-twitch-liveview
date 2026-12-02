@@ -19,6 +19,8 @@ export interface PrintJobTrackerOptions {
   lastFinished: FinishedPrintJob | null;
   /** Called when a Print Job finishes, e.g. to persist it. */
   onFinished(job: FinishedPrintJob): void;
+  /** Called when a Print Job starts, with the Printer's status at that moment. */
+  onStarted?(status: PrinterStatus): void;
   /** Called when what the tracker reports changes without a new report (the Done! timeout). */
   onChange(): void;
 }
@@ -105,8 +107,8 @@ export class PrintJobTracker {
     if (printJobName) this.previousName = printJobName;
     const wasPrinting = PRINTING.has(previousState as string);
     const renamed = previousName !== null && printJobName !== null && printJobName !== previousName;
-    if (STARTING.has(state as string) && !wasPrinting) this.start();
-    else if (PRINTING.has(state as string) && wasPrinting && renamed) this.start();
+    if (STARTING.has(state as string) && !wasPrinting) this.start(status);
+    else if (PRINTING.has(state as string) && wasPrinting && renamed) this.start(status);
     if (state === previousState) return;
     if (state === "FINISH" && wasPrinting) this.finish(printJobName);
     else if (state !== "FINISH") this.endDone();
@@ -117,9 +119,10 @@ export class PrintJobTracker {
   }
 
   /** A new Print Job: it takes the Design Page pasted as next, or none. */
-  private start(): void {
+  private start(status: PrinterStatus): void {
     this.current = this.next;
     this.next = null;
+    this.options.onStarted?.(status);
   }
 
   close(): void {

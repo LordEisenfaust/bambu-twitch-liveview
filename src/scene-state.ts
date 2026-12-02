@@ -36,11 +36,15 @@ export interface SceneState {
    * On the Done! and Printer idle cards it is the last finished Print Job's.
    */
   designPage: DesignPageView | null;
-  /**
-   * The Slideshow for the middle panel, from the same Design Page as `designPage`;
-   * null unless that Design Page was fetched, and the panel shows the Print Job name.
+  /*
+   * The middle panel shows, in order of preference: the Slideshow when the
+   * Design Page was fetched; else the plate preview next to the Print Job name;
+   * else the Print Job name only.
    */
+  /** The Slideshow, from the same Design Page as `designPage`; null unless that Design Page was fetched. */
   slideshow: Slideshow | null;
+  /** URL of the current Print Job's plate preview image; null when it couldn't be read (yet). */
+  platePreview: string | null;
   /** For the idle card. */
   lastFinishedPrintJob: FinishedPrintJob | null;
 }
@@ -57,6 +61,7 @@ export function sceneState(
   live: PrinterConnectionState,
   jobs: PrintJobs,
   clock: Clock,
+  platePreview: string | null = null,
 ): SceneState {
   const s = live.status;
   const sceneCard = live.connection === "online" ? card(s, jobs) : "offline";
@@ -84,6 +89,7 @@ export function sceneState(
     progress,
     designPage: designPageView(designPage),
     slideshow: slideshowOf(designPage),
+    platePreview,
     lastFinishedPrintJob: jobs.lastFinished,
   };
 }

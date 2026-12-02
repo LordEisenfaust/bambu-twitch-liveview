@@ -44,6 +44,8 @@
   .qr-code svg { display: block; width: 100%; height: 100%; }
   .short-url { font-size: 20px; color: var(--accent2); word-break: break-all; margin-top: 8px; }
   .job { font-size: 26px; font-weight: 700; margin-top: 6px; }
+  .plate-preview { display: block; width: 100%; max-height: 300px; object-fit: contain; margin-top: 16px; }
+  .plate-preview[hidden] { display: none; }
   #removed { position: absolute; inset: 0; display: none; place-items: center; background: var(--bg); color: var(--muted); font-size: 40px; }
   /* State card: laid over the camera area, translucent so the camera stays visible behind it. */
   .state-card { position: absolute; left: 0; top: 0; width: 1340px; height: 1080px; display: grid; place-items: center; text-align: center; background: rgba(5, 6, 8, .55); }
@@ -73,7 +75,7 @@
       </div>
     </div>
     <div class="card slideshow">
-      <div id="job-panel" class="job-panel"><div class="label">Now printing</div><div id="job" class="job"></div></div>
+      <div id="job-panel" class="job-panel"><div class="label">Now printing</div><img id="plate-preview" class="plate-preview" alt="" hidden><div id="job" class="job"></div></div>
       <div id="slides" class="slides" hidden></div>
     </div>
     <div id="qr" class="card qr" hidden><div id="qr-code" class="qr-code"></div><div><div class="label">Get this Design</div><div id="short-url" class="short-url mono"></div></div></div>
@@ -90,9 +92,7 @@
   function render(state) {
     $("printer").textContent = state.printer.name;
     $("job-state").textContent = state.connection === "online" ? "" : state.connection;
-    // The middle panel: the Slideshow of a fetched Design Page, else the Print Job name.
-    $("job").textContent = state.printJobName ?? "";
-    renderSlideshow(state.slideshow);
+    renderMiddlePanel(state);
     renderDesignPage(state.designPage);
     const p = state.progress;
     $("percent").textContent = p ? p.percent : "–";
@@ -102,6 +102,16 @@
     $("finish").textContent = p ? clock(p.finishAt) : "–";
     $("temps").textContent = p ? `${deg(p.nozzle)} · ${deg(p.bed)}` : "–";
     renderCard(state);
+  }
+
+  // The middle panel: the Slideshow when the Design Page was fetched;
+  // else the plate preview next to the Print Job name; else the name only.
+  function renderMiddlePanel(state) {
+    renderSlideshow(state.slideshow);
+    const preview = state.slideshow ? null : state.platePreview;
+    $("plate-preview").hidden = !preview;
+    if (preview && $("plate-preview").getAttribute("src") !== preview) $("plate-preview").src = preview;
+    $("job").textContent = state.printJobName ?? "";
   }
 
   // The Slideshow cycles its slides; it is rebuilt only when the slides change.
