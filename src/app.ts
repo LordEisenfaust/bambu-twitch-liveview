@@ -60,8 +60,8 @@ function parseTarget(value: unknown): DesignPageTarget | null {
   throw new BadRequest(message("error.unknownDesignPageTarget", { target: String(value) }));
 }
 
-/** Handles a request for one Printer, named by the route's first path segment: its settings, and the Printer live. */
-type PrinterHandler = (req: IncomingMessage, res: ServerResponse, printer: PrinterConfig, live: Printer) => Promise<void> | void;
+/** Handles a request for one Printer, named by the route's first path segment. */
+type PrinterHandler = (req: IncomingMessage, res: ServerResponse, printer: Printer) => Promise<void> | void;
 
 export async function startApp(options: AppOptions): Promise<App> {
   const store = await PrinterStore.open(options.configPath);
@@ -116,32 +116,32 @@ export async function startApp(options: AppOptions): Promise<App> {
     {
       method: "PUT",
       path: /^\/api\/printers\/([^/]+)\/design-page$/,
-      async handle(req, res, _printer, live) {
+      async handle(req, res, printer) {
         const body = (await readJson(req)) as Record<string, unknown>;
-        live.attachDesignPage(parseDesignPage(body?.url), parseTarget(body?.for));
+        printer.attachDesignPage(parseDesignPage(body?.url), parseTarget(body?.for));
         json(res, 200, {});
       },
     },
     {
       method: "POST",
       path: /^\/api\/printers\/([^/]+)\/design-page\/retry$/,
-      handle(_req, res, _printer, live) {
-        if (!live.retryDesignPages()) return json(res, 409, { error: message("error.nothingToRetry") });
+      handle(_req, res, printer) {
+        if (!printer.retryDesignPages()) return json(res, 409, { error: message("error.nothingToRetry") });
         json(res, 200, {});
       },
     },
     {
       method: "DELETE",
       path: /^\/api\/printers\/([^/]+)\/design-page$/,
-      handle(req, res, _printer, live) {
-        live.removeDesignPage(parseTarget(new URL(req.url ?? "/", "http://x").searchParams.get("for")));
+      handle(req, res, printer) {
+        printer.removeDesignPage(parseTarget(new URL(req.url ?? "/", "http://x").searchParams.get("for")));
         json(res, 200, {});
       },
     },
     {
       method: "PUT",
       path: /^\/api\/printers\/([^/]+)$/,
-      async handle(req, res, current) {
+      async handle(req, res, { settings: current }) {
         const body = (await readJson(req)) as Record<string, unknown>;
         // The Control Page never sees access codes; an empty one keeps the current code.
         const accessCode = typeof body?.accessCode === "string" && body.accessCode.trim() ? body.accessCode : current.accessCode;
@@ -159,7 +159,7 @@ export async function startApp(options: AppOptions): Promise<App> {
         await printers.remove(printer.id);
         await cameraRelay.apply(store.list());
         // Tell open Scenes the Printer is gone, then close their streams; the Scene URL now 404s.
-        streams.endScenes(printer.id, { printer: { id: printer.id, name: printer.name }, removed: true });
+        streams.endScenes(printer.id, { printer: { id: printer.id, name: printer.settings.name }, removed: true });
         broadcastControlState();
         res.writeHead(204).end();
       },
@@ -167,8 +167,8 @@ export async function startApp(options: AppOptions): Promise<App> {
     {
       method: "GET",
       path: /^\/api\/scenes\/([^/]+)\/plate-preview\.png$/,
-      handle(req, res, _printer, live) {
-        const png = live.platePreviewPng(Number(new URL(req.url ?? "/", "http://x").searchParams.get("n")));
+      handle(req, res, printer) {
+        const png = printer.platePreviewPng(Number(new URL(req.url ?? "/", "http://x").searchParams.get("n")));
         if (!png) return json(res, 404, { error: message("error.noPlatePreview") });
         res.writeHead(200, { "content-type": "image/png", "cache-control": "no-cache" });
         res.end(png);
@@ -182,7 +182,7 @@ export async function startApp(options: AppOptions): Promise<App> {
     {
       method: "GET",
       path: /^\/api\/scenes\/([^/]+)\/events$/,
-      handle: (_req, res, printer) => streams.openScene(res, printer.id, sceneOf(printer)),
+      handle: (_req, res, printer) => streams.openScene(res, printer.id, sceneOf(printer.settings)),
     },
   ];
 
@@ -193,7 +193,6 @@ export async function startApp(options: AppOptions): Promise<App> {
       const printer = await store.add(parseNewPrinter(await readJson(req)));
       printers.connect(printer);
       await cameraRelay.apply(store.list());
-      broadcastControlState();
       return json(res, 201, { id: printer.id, sceneUrl: sceneUrl(printer) });
     }
     if (req.method === "GET" && path === "/") return page(res, "control.html");
@@ -220,7 +219,7 @@ export async function startApp(options: AppOptions): Promise<App> {
       if (!m) continue;
       const printer = store.get(decodeURIComponent(m[1]!));
       if (!printer) return json(res, 404, { error: message("error.noSuchPrinter") });
-      return handle(req, res, printer, printers.get(printer.id)!);
+      return handle(req, res, printers.get(printer.id)!);
     }
     json(res, 404, { error: message("error.notFound") });
   }

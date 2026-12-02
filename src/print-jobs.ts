@@ -107,7 +107,7 @@ export class PrintJobTracker<P> {
   }
 
   /** True if `page` is held as the current, next or last finished Print Job's Design Page. */
-  holds(page: P): boolean {
+  private holds(page: P): boolean {
     return this.current === page || this.next === page || this.finished?.designPage === page;
   }
 

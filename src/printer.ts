@@ -60,7 +60,7 @@ export interface PrinterRow {
 }
 
 /** What all Printers share. */
-interface Shared {
+interface SharedByPrinters {
   options: PrintersOptions;
   platePreviews: PlatePreviewReader;
   designPageSources: DesignPageSources;
@@ -84,8 +84,8 @@ interface PlatePreview {
 }
 
 export class Printer {
-  private settings: PrinterConfig;
-  private readonly shared: Shared;
+  private current: PrinterConfig;
+  private readonly shared: SharedByPrinters;
   private readonly onChange: () => void;
   private connection: PrinterConnection;
   private readonly printJobs: PrintJobTracker<HeldDesignPage>;
@@ -95,8 +95,8 @@ export class Printer {
   private closed = false;
 
   /** `onChange` is called whenever the Printer's Scene state or Control Page row may have changed. */
-  constructor(settings: PrinterConfig, shared: Shared, onChange: () => void) {
-    this.settings = settings;
+  constructor(settings: PrinterConfig, shared: SharedByPrinters, onChange: () => void) {
+    this.current = settings;
     this.shared = shared;
     this.onChange = onChange;
     const { clock, doneMs, store } = shared.options;
@@ -117,12 +117,22 @@ export class Printer {
   }
 
   get id(): string {
-    return this.settings.id;
+    return this.current.id;
+  }
+
+  /** The Printer's settings as last saved. */
+  get settings(): PrinterConfig {
+    return this.current;
+  }
+
+  /** The Design Page the Scene shows, e.g. for a chat command to post its link. */
+  get designPage(): DesignPage | null {
+    return this.shownPrintJob().designPage?.page ?? null;
   }
 
   /** Takes edited settings: reconnects, keeping the Print Job tracking, plate previews and Design Pages. */
   update(settings: PrinterConfig): void {
-    this.settings = settings;
+    this.current = settings;
     const previous = this.connection;
     this.connection = this.connect(settings);
     void previous.close();
@@ -132,17 +142,17 @@ export class Printer {
   /** What the Printer's Scene shows, apart from what all Scenes share (camera relay, Language). */
   scene(): SceneState {
     return sceneState(
-      this.settings,
+      this.current,
       this.connection.current,
       this.shown(),
-      { showingDone: this.printJobs.showingDone, lastFinished: plain(this.printJobs.lastFinished) },
+      { showingDone: this.printJobs.showingDone, lastFinished: toStored(this.printJobs.lastFinished) },
       this.shared.options.clock,
     );
   }
 
   controlRow(): PrinterRow {
     const live = this.connection.current;
-    const { id, name, ip, serial } = this.settings;
+    const { id, name, ip, serial } = this.current;
     return {
       id,
       name,
@@ -151,9 +161,9 @@ export class Printer {
       connection: live.connection,
       error: live.error,
       printJobState: printJobState(live.status),
-      printJobName: this.shown().name,
+      printJobName: this.shownPrintJob().name,
       progress: progressOf(live, this.shared.options.clock),
-      designPage: controlView(this.shownDesignPage()),
+      designPage: controlView(this.shownPrintJob().designPage),
       nextDesignPage: controlView(this.printJobs.nextDesignPage),
     };
   }
@@ -181,7 +191,7 @@ export class Printer {
 
   /** Fetches the failed Design Pages again, the Scene's and the next Print Job's; false if none failed. */
   retryDesignPages(): boolean {
-    const failed = [this.shownDesignPage(), this.printJobs.nextDesignPage].filter((held) => held?.fetch?.status === "failed");
+    const failed = [this.shownPrintJob().designPage, this.printJobs.nextDesignPage].filter((held) => held?.fetch?.status === "failed");
     for (const held of failed) this.fetch(held!);
     if (failed.length > 0) this.changed();
     return failed.length > 0;
@@ -197,19 +207,20 @@ export class Printer {
   /**
    * The Print Job the Scene shows: on Done! and Printer idle the last finished
    * one, else the current one. Its name, Design Page and plate preview come
-   * from that one choice, never a mix.
+   * from this one choice, never a mix.
    */
-  private shown(): ShownPrintJob {
-    const lastFinished = this.printJobs.showingLastFinished;
-    return {
-      name: lastFinished ? (this.printJobs.lastFinished?.name ?? null) : printJobName(this.connection.current.status),
-      designPage: this.shownDesignPage()?.page ?? null,
-      platePreview: this.previewUrl(lastFinished ? this.lastFinishedPreview : this.currentPreview),
-    };
+  private shownPrintJob(): { name: string | null; designPage: HeldDesignPage | null; platePreview: PlatePreview | null } {
+    if (this.printJobs.showingLastFinished) {
+      const lastFinished = this.printJobs.lastFinished;
+      return { name: lastFinished?.name ?? null, designPage: lastFinished?.designPage ?? null, platePreview: this.lastFinishedPreview };
+    }
+    return { name: printJobName(this.connection.current.status), designPage: this.printJobs.currentDesignPage, platePreview: this.currentPreview };
   }
 
-  private shownDesignPage(): HeldDesignPage | null {
-    return this.printJobs.showingLastFinished ? (this.printJobs.lastFinished?.designPage ?? null) : this.printJobs.currentDesignPage;
+  /** The shown Print Job as the Scene state takes it. */
+  private shown(): ShownPrintJob {
+    const { name, designPage, platePreview } = this.shownPrintJob();
+    return { name, designPage: designPage?.page ?? null, platePreview: this.previewUrl(platePreview) };
   }
 
   private connect(settings: PrinterConfig): PrinterConnection {
@@ -264,7 +275,7 @@ export class Printer {
   private readPlatePreview(status: PrinterStatus): void {
     const preview: PlatePreview = { number: ++this.previewReads, png: null };
     this.currentPreview = preview;
-    void this.shared.platePreviews.read(this.settings, status).then((png) => {
+    void this.shared.platePreviews.read(this.current, status).then((png) => {
       // A newer read or a closed Printer makes this read stale.
       if (!png || this.closed) return;
       if (this.currentPreview !== preview && this.lastFinishedPreview !== preview) return;
@@ -280,7 +291,7 @@ export class Printer {
   private persist(printJob: FinishedPrintJob<HeldDesignPage>): void {
     const { store } = this.shared.options;
     if (this.closed || !store.get(this.id)) return;
-    store.setLastFinishedPrintJob(this.id, plain(printJob)!).catch((error) => {
+    store.setLastFinishedPrintJob(this.id, toStored(printJob)!).catch((error) => {
       console.error(`Can't save the last finished Print Job of ${this.id}:`, error);
     });
   }
@@ -293,7 +304,7 @@ export class Printer {
 /** The Printers the streamer set up, live, by id. */
 export class Printers {
   private readonly printers = new Map<string, Printer>();
-  private readonly shared: Shared;
+  private readonly shared: SharedByPrinters;
   private readonly onChange: (printerId: string) => void;
 
   /** `onChange` is called whenever a Printer's Scene state or Control Page row may have changed. */
@@ -313,8 +324,12 @@ export class Printers {
   /** Connects to a Printer with its settings: a new one, or an edited one, which keeps its Print Jobs and Design Pages. */
   connect(settings: PrinterConfig): Printer {
     let printer = this.printers.get(settings.id);
-    if (printer) printer.update(settings);
-    else this.printers.set(settings.id, (printer = new Printer(settings, this.shared, () => this.onChange(settings.id))));
+    if (printer) {
+      printer.update(settings);
+    } else {
+      this.printers.set(settings.id, (printer = new Printer(settings, this.shared, () => this.onChange(settings.id))));
+      this.onChange(settings.id);
+    }
     return printer;
   }
 
@@ -331,7 +346,8 @@ export class Printers {
   }
 }
 
-function plain(printJob: FinishedPrintJob<HeldDesignPage> | null): FinishedPrintJob | null {
+/** The last finished Print Job as the config file stores it: its Design Page without the fetch status. */
+function toStored(printJob: FinishedPrintJob<HeldDesignPage> | null): FinishedPrintJob | null {
   return printJob && { ...printJob, designPage: printJob.designPage?.page ?? null };
 }
 
