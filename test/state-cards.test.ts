@@ -37,6 +37,20 @@ describe("State cards in the Scene", () => {
     expect(state.card).toBe(card);
   });
 
+  it("the Control Page shows the Printer's Print Job state next to its connection and progress", async () => {
+    await onlineScene();
+    const control = app.controlStates();
+
+    await printer.report({ gcode_state: "RUNNING", subtask_name: "benchy", mc_percent: 40 });
+    const printing = await control.waitFor((c) => c.printers[0]?.progress != null);
+    expect(printing.printers[0]).toMatchObject({ connection: "online", printJobState: "printing", printJobName: "benchy" });
+
+    await printer.report({ gcode_state: "PAUSE" });
+    await control.waitFor((c) => c.printers[0]?.printJobState === "paused");
+    await printer.report({ gcode_state: "FINISH", mc_percent: 100 });
+    await control.waitFor((c) => c.printers[0]?.printJobState === "finished");
+  });
+
   it("Print Job finishes → Done! for 2 minutes, then Printer idle with the last finished Print Job", async () => {
     const { scene } = await onlineScene();
     await printer.report({ gcode_state: "RUNNING", subtask_name: "benchy", mc_percent: 98 });

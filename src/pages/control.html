@@ -52,6 +52,10 @@
 <script>
   const list = document.getElementById("printers");
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const PRINT_JOB_STATES = {
+    idle: "none (Printer idle)", slicing: "slicing", preparing: "preparing", printing: "printing",
+    paused: "paused", finished: "finished", failed: "failed", unknown: "unknown",
+  };
   /** Last known state per Printer id, for filling the edit form. */
   let printers = new Map();
 
@@ -79,7 +83,8 @@
         <h2>${esc(p.name)} <span class="${esc(p.connection)}">● ${esc(p.connection)}</span></h2>
         ${p.error ? `<div class="error">${esc(p.error)}</div>` : ""}
         <div>${esc(p.ip)} · ${esc(p.serial)}</div>
-        ${p.progress ? `<div>${esc(p.printJobName)}: ${p.progress.percent}% · layer ${p.progress.layer}/${p.progress.totalLayers}</div>` : ""}
+        ${p.printJobState ? `<div>Print Job: ${esc(PRINT_JOB_STATES[p.printJobState] ?? p.printJobState)}${p.printJobName ? ` · ${esc(p.printJobName)}` : ""}</div>` : ""}
+        ${p.progress ? `<div>${p.progress.percent}% · layer ${p.progress.layer}/${p.progress.totalLayers}</div>` : ""}
         <div class="url"><input readonly value="${esc(p.sceneUrl)}" aria-label="Scene URL"><button data-copy="${esc(p.sceneUrl)}">Copy</button></div>
         <small>Scene URL: add it to OBS as a 1920×1080 Browser Source.</small>
         <p class="hint">Camera: "LAN Only Liveview" must be enabled on the Printer (Settings › Network).</p>

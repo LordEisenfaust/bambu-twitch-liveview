@@ -12,6 +12,7 @@ import { LiveStreams } from "./live-streams.ts";
 import { PlatePreviews } from "./plate-previews.ts";
 import type { Connection } from "./printer-connection.ts";
 import { PrinterStore, type PrinterConfig } from "./printer-store.ts";
+import { printJobState, type PrintJobState } from "./print-job-state.ts";
 import { sceneState, type Progress } from "./scene-state.ts";
 
 export type { ControlDesignPage } from "./design-page-fetches.ts";
@@ -43,6 +44,8 @@ export interface ControlState {
     sceneUrl: string;
     connection: Connection;
     error: string | null;
+    /** What the Printer last reported about its Print Job; null before its first report. */
+    printJobState: PrintJobState | null;
     printJobName: string | null;
     progress: Progress | null;
     /** The Design Page attached to the current Print Job. */
@@ -122,6 +125,7 @@ export async function startApp(options: AppOptions): Promise<App> {
         sceneUrl: sceneUrl(printer),
         connection: live.connection,
         error: live.error,
+        printJobState: printJobState(live.status),
         printJobName: scene.printJobName,
         progress: scene.progress,
         designPage: designPageFetches.view(printJobs.designPage),
