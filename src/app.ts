@@ -6,7 +6,8 @@ import type { AddressInfo } from "node:net";
 import type { Clock } from "./clock.ts";
 import { PrinterConnection, type Connection } from "./printer-connection.ts";
 import { PrinterStore, type NewPrinter, type PrinterConfig } from "./printer-store.ts";
-import { sceneState, type Progress } from "./scene-state.ts";
+import { PrintJobTracker } from "./print-jobs.ts";
+import { printJobName, sceneState, type Progress } from "./scene-state.ts";
 
 export interface AppOptions {
   port: number;
@@ -16,6 +17,8 @@ export interface AppOptions {
   /** Port of the Printers' local MQTT broker; 8883 on a real Printer. */
   printerMqttPort: number;
   printerReconnectMs: number;
+  /** How long the Done! card shows before the Scene turns to Printer idle. */
+  doneCardMs?: number;
 }
 
 export interface ControlState {
@@ -42,20 +45,34 @@ export interface App {
 export async function startApp(options: AppOptions): Promise<App> {
   const store = await PrinterStore.open(options.configPath);
   const connections = new Map<string, PrinterConnection>();
+  const printJobs = new Map<string, PrintJobTracker>();
   const sceneStreams = new Map<string, Set<ServerResponse>>();
   const controlStreams = new Map<string, Set<ServerResponse>>();
 
-  const sceneOf = (printer: PrinterConfig) => sceneState(printer, connections.get(printer.id)!.current, options.clock);
+  const sceneOf = (printer: PrinterConfig) =>
+    sceneState(printer, connections.get(printer.id)!.current, printJobs.get(printer.id)!, options.clock);
 
   const connect = (printer: PrinterConfig) => {
+    const broadcast = () => {
+      for (const res of sceneStreams.get(printer.id) ?? []) send(res, sceneOf(printer));
+      broadcastControlState();
+    };
+    const jobs = new PrintJobTracker({
+      clock: options.clock,
+      doneMs: options.doneCardMs ?? 2 * 60_000,
+      lastFinished: null,
+      onFinished: () => {},
+      onChange: broadcast,
+    });
+    printJobs.set(printer.id, jobs);
     connections.set(
       printer.id,
       new PrinterConnection(printer, {
         port: options.printerMqttPort,
         reconnectMs: options.printerReconnectMs,
-        onChange: () => {
-          for (const res of sceneStreams.get(printer.id) ?? []) send(res, sceneOf(printer));
-          broadcastControlState();
+        onChange: (state) => {
+          jobs.observe(state.status, printJobName(state.status));
+          broadcast();
         },
       }),
     );
@@ -133,6 +150,7 @@ export async function startApp(options: AppOptions): Promise<App> {
       for (const streams of [...sceneStreams.values(), ...controlStreams.values()]) {
         for (const res of streams) res.end();
       }
+      for (const jobs of printJobs.values()) jobs.close();
       await Promise.all([...connections.values()].map((c) => c.close()));
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));

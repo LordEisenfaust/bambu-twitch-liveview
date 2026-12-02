@@ -8,16 +8,38 @@ import { join } from "node:path";
 import { startApp, type App } from "../../src/app.ts";
 import type { Clock } from "../../src/clock.ts";
 
+/** A clock that only moves when the test moves it; due timers fire on `set` / `advance`. */
 export class FakeClock implements Clock {
   private current: Date;
+  private timers: Array<{ at: number; callback: () => void }> = [];
   constructor(iso: string) {
     this.current = new Date(iso);
   }
   now(): Date {
     return new Date(this.current);
   }
+  after(ms: number, callback: () => void): () => void {
+    const timer = { at: this.current.getTime() + ms, callback };
+    this.timers.push(timer);
+    return () => {
+      this.timers = this.timers.filter((t) => t !== timer);
+    };
+  }
   set(iso: string): void {
-    this.current = new Date(iso);
+    this.moveTo(new Date(iso).getTime());
+  }
+  advance(ms: number): void {
+    this.moveTo(this.current.getTime() + ms);
+  }
+  private moveTo(time: number): void {
+    for (;;) {
+      const due = this.timers.filter((t) => t.at <= time).sort((a, b) => a.at - b.at)[0];
+      if (!due) break;
+      this.timers = this.timers.filter((t) => t !== due);
+      this.current = new Date(due.at);
+      due.callback();
+    }
+    this.current = new Date(time);
   }
 }
 

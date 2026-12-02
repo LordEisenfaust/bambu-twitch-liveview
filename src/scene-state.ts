@@ -2,7 +2,8 @@
 // server so the page only renders it.
 import type { Clock } from "./clock.ts";
 import type { PrinterConfig } from "./printer-store.ts";
-import type { Connection, PrinterConnectionState } from "./printer-connection.ts";
+import type { Connection, PrinterConnectionState, PrinterStatus } from "./printer-connection.ts";
+import type { FinishedPrintJob } from "./print-jobs.ts";
 
 export interface Temperature {
   current: number;
@@ -20,14 +21,31 @@ export interface Progress {
   bed: Temperature;
 }
 
+/** The state card laid over the camera area; null while a Print Job is running. */
+export type SceneCard = "paused" | "failed" | "done" | "idle" | "offline" | null;
+
 export interface SceneState {
   printer: { id: string; name: string };
   connection: Connection;
+  card: SceneCard;
   printJobName: string | null;
   progress: Progress | null;
+  /** For the idle card. */
+  lastFinishedPrintJob: FinishedPrintJob | null;
 }
 
-export function sceneState(printer: PrinterConfig, live: PrinterConnectionState, clock: Clock): SceneState {
+/** What Print Job tracking adds to a Printer's status. */
+export interface PrintJobs {
+  showingDone: boolean;
+  lastFinished: FinishedPrintJob | null;
+}
+
+export function sceneState(
+  printer: PrinterConfig,
+  live: PrinterConnectionState,
+  jobs: PrintJobs,
+  clock: Clock,
+): SceneState {
   const s = live.status;
   let progress: Progress | null = null;
   if (s.mc_percent !== undefined) {
@@ -45,12 +63,29 @@ export function sceneState(printer: PrinterConfig, live: PrinterConnectionState,
   return {
     printer: { id: printer.id, name: printer.name },
     connection: live.connection,
+    card: card(s, jobs),
     printJobName: printJobName(s),
     progress,
+    lastFinishedPrintJob: jobs.lastFinished,
   };
 }
 
-function printJobName(s: Record<string, unknown>): string | null {
+function card(s: PrinterStatus, jobs: PrintJobs): SceneCard {
+  switch (s.gcode_state) {
+    case "FINISH":
+      return jobs.showingDone ? "done" : "idle";
+    case "PAUSE":
+      return "paused";
+    case "FAILED":
+      return "failed";
+    case "IDLE":
+      return "idle";
+    default:
+      return null;
+  }
+}
+
+export function printJobName(s: PrinterStatus): string | null {
   if (typeof s.subtask_name === "string" && s.subtask_name) return s.subtask_name;
   if (typeof s.gcode_file === "string" && s.gcode_file) return s.gcode_file.split("/").pop() ?? null;
   return null;
