@@ -1,0 +1,3 @@
+# Local only, no Bambu Cloud
+
+The app talks only to the Printer on the local network (status over LAN MQTT with the access code, camera over the local RTSPS stream) and never uses the streamer's Bambu Cloud login, even though the cloud could tell us which MakerWorld Design a Print Job came from. The camera is reachable only locally anyway (Bambu does not allow third parties to watch live video through the cloud), Bambu throttled and blocked third-party cloud traffic in November 2026, and staying local means no Bambu password, 2FA or token for the app to store. The cost is that the Design Page is not detected automatically: the streamer pastes its URL on the Control Page.
