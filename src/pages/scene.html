@@ -1,0 +1,77 @@
+<!doctype html>
+<!--
+  The Scene: one Printer's 1920x1080 page, added to OBS as a Browser Source.
+  Layout "A, Sidebar" (prototype/scene-layout). Colours and styling are placeholders.
+  It only renders the Scene state pushed by the server; EventSource reconnects by itself.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Scene</title>
+<style>
+  :root {
+    --bg: #0b0d12; --panel: rgba(18, 21, 30, .86); --panel-solid: #141824; --line: rgba(255,255,255,.08);
+    --text: #f2f4f8; --muted: #9aa3b5; --accent: #22c55e; --accent2: #38bdf8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--bg); color: var(--text); font-family: Inter, system-ui, sans-serif; }
+  #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; }
+  .mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
+  .camera { position: absolute; left: 0; top: 0; width: 1340px; height: 1080px; background: #111; display: grid; place-items: center; color: #555b68; font-size: 26px; }
+  .sidebar { position: absolute; left: 1340px; top: 0; width: 580px; height: 1080px; padding: 32px; display: flex; flex-direction: column; gap: 24px; background: var(--panel-solid); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; }
+  .progress { padding: 28px; }
+  .label { color: var(--muted); font-size: 18px; text-transform: uppercase; letter-spacing: .12em; font-weight: 600; }
+  .head { display: flex; justify-content: space-between; align-items: center; font-size: 20px; color: var(--muted); }
+  .percent { font-size: 96px; font-weight: 800; margin: 14px 0 10px; }
+  .bar { height: 18px; background: rgba(255,255,255,.08); border-radius: 99px; overflow: hidden; }
+  .bar > div { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--accent2)); border-radius: 99px; transition: width .6s; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 22px; font-size: 24px; }
+  .slideshow { flex: 1; }
+  .qr { min-height: 90px; padding: 20px; }
+  .job { font-size: 26px; font-weight: 700; margin-top: 6px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="camera">Camera</div>
+  <div class="sidebar">
+    <div class="card progress">
+      <div class="head"><span id="job-state" class="label"></span><span id="printer" class="mono"></span></div>
+      <div class="percent mono"><span id="percent">–</span>%</div>
+      <div class="bar"><div id="bar"></div></div>
+      <div class="grid">
+        <div><div class="label">Layer</div><span id="layer" class="mono">–</span></div>
+        <div><div class="label">Remaining</div><span id="remaining" class="mono">–</span></div>
+        <div><div class="label">Done at</div><span id="finish" class="mono">–</span></div>
+        <div><div class="label">Nozzle · Bed</div><span id="temps" class="mono">–</span></div>
+      </div>
+    </div>
+    <div class="card slideshow"></div>
+    <div class="card qr"><div class="label">Now printing</div><div id="job" class="job"></div></div>
+  </div>
+</div>
+<script>
+  const id = decodeURIComponent(location.pathname.split("/").pop());
+  const $ = (sel) => document.getElementById(sel);
+  const deg = (t) => `${Math.round(t.current)}°`;
+  const duration = (min) => (min >= 60 ? `${Math.floor(min / 60)}h ${min % 60}m` : `${min}m`);
+  const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+  function render(state) {
+    $("printer").textContent = state.printer.name;
+    $("job-state").textContent = state.connection === "online" ? "" : state.connection;
+    $("job").textContent = state.printJobName ?? "";
+    const p = state.progress;
+    $("percent").textContent = p ? p.percent : "–";
+    $("bar").style.width = `${p ? p.percent : 0}%`;
+    $("layer").textContent = p ? `${p.layer} / ${p.totalLayers}` : "–";
+    $("remaining").textContent = p ? duration(p.remainingMinutes) : "–";
+    $("finish").textContent = p ? clock(p.finishAt) : "–";
+    $("temps").textContent = p ? `${deg(p.nozzle)} · ${deg(p.bed)}` : "–";
+  }
+
+  new EventSource(`/api/scenes/${encodeURIComponent(id)}/events`).onmessage = (e) => render(JSON.parse(e.data));
+</script>
+</body>
+</html>

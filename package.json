@@ -1,0 +1,24 @@
+{
+  "name": "bambu-twitch-liveview",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/main.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "mqtt": "^5.17.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "aedes": "^1.2.0",
+    "selfsigned": "^5.5.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  }
+}

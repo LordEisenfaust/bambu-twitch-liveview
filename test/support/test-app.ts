@@ -1,0 +1,179 @@
+// Starts the real app in-process for a test: its own port, its own config file
+// in a temp dir, a fake clock, and the Printer MQTT port pointed at a fake
+// Printer. Tests talk to it only through the Control Page API and the
+// Scene state stream.
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { startApp, type App } from "../../src/app.ts";
+import type { Clock } from "../../src/clock.ts";
+
+export class FakeClock implements Clock {
+  private current: Date;
+  constructor(iso: string) {
+    this.current = new Date(iso);
+  }
+  now(): Date {
+    return new Date(this.current);
+  }
+  set(iso: string): void {
+    this.current = new Date(iso);
+  }
+}
+
+export interface TestAppOptions {
+  printerMqttPort: number;
+  clock?: FakeClock;
+  /** Reuse a config dir to simulate an app restart. */
+  configDir?: string;
+}
+
+export interface TestApp {
+  url: string;
+  configDir: string;
+  clock: FakeClock;
+  addPrinter(printer: NewPrinter): Promise<{ id: string; sceneUrl: string }>;
+  listPrinters(): Promise<ControlPrinter[]>;
+  sceneStates(printerId: string): EventStream<any>;
+  controlStates(): EventStream<{ printers: ControlPrinter[] }>;
+  /** Stops the app; keeps the config dir for a restart. */
+  stop(): Promise<void>;
+  /** Stops the app and deletes its config dir. */
+  dispose(): Promise<void>;
+}
+
+export interface NewPrinter {
+  name: string;
+  ip: string;
+  serial: string;
+  accessCode: string;
+}
+
+export interface ControlPrinter {
+  id: string;
+  name: string;
+  ip: string;
+  serial: string;
+  sceneUrl: string;
+  connection: string;
+  error: string | null;
+  [key: string]: unknown;
+}
+
+export async function startTestApp(options: TestAppOptions): Promise<TestApp> {
+  const configDir = options.configDir ?? (await mkdtemp(join(tmpdir(), "btl-test-")));
+  const clock = options.clock ?? new FakeClock("2026-12-02T20:24:00Z");
+  const streams: EventStream<unknown>[] = [];
+  const app: App = await startApp({
+    port: 0,
+    host: "127.0.0.1",
+    configPath: join(configDir, "config.json"),
+    clock,
+    printerMqttPort: options.printerMqttPort,
+    printerReconnectMs: 100,
+  });
+
+  const stop = async () => {
+    for (const stream of streams) stream.close();
+    await app.close();
+  };
+
+  return {
+    url: app.url,
+    configDir,
+    clock,
+    async addPrinter(printer) {
+      const res = await fetch(`${app.url}/api/printers`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(printer),
+      });
+      if (res.status !== 201) throw new Error(`addPrinter: ${res.status} ${await res.text()}`);
+      return res.json();
+    },
+    async listPrinters() {
+      const res = await fetch(`${app.url}/api/printers`);
+      return (await res.json()).printers;
+    },
+    sceneStates(printerId) {
+      const stream = new EventStream<any>(`${app.url}/api/scenes/${printerId}/events`);
+      streams.push(stream);
+      return stream;
+    },
+    controlStates() {
+      const stream = new EventStream<{ printers: ControlPrinter[] }>(`${app.url}/api/control/events`);
+      streams.push(stream as EventStream<unknown>);
+      return stream;
+    },
+    stop,
+    async dispose() {
+      await stop();
+      await rm(configDir, { recursive: true, force: true });
+    },
+  };
+}
+
+/** A minimal server-sent events client that collects every `data:` payload. */
+export class EventStream<T> {
+  readonly events: T[] = [];
+  private readonly abort = new AbortController();
+  private waiters: Array<() => void> = [];
+
+  constructor(url: string) {
+    void this.read(url).catch(() => {});
+  }
+
+  get latest(): T | undefined {
+    return this.events.at(-1);
+  }
+
+  /** Resolves with the first event (already received or future) matching the predicate. */
+  async waitFor(predicate: (event: T) => boolean, timeoutMs = 5000): Promise<T> {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      const found = this.events.find(predicate);
+      if (found !== undefined) return found;
+      const left = deadline - Date.now();
+      if (left <= 0) {
+        throw new Error(`No matching event within ${timeoutMs} ms. Latest: ${JSON.stringify(this.latest)}`);
+      }
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, left);
+        this.waiters.push(() => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+    }
+  }
+
+  close(): void {
+    this.abort.abort();
+  }
+
+  private async read(url: string): Promise<void> {
+    const res = await fetch(url, { signal: this.abort.signal, headers: { accept: "text/event-stream" } });
+    if (!res.ok || !res.body) throw new Error(`EventStream ${url}: ${res.status}`);
+    const decoder = new TextDecoder();
+    let buffer = "";
+    for await (const chunk of res.body) {
+      buffer += decoder.decode(chunk, { stream: true });
+      let end: number;
+      while ((end = buffer.indexOf("\n\n")) !== -1) {
+        const block = buffer.slice(0, end);
+        buffer = buffer.slice(end + 2);
+        const data = block
+          .split("\n")
+          .filter((line) => line.startsWith("data:"))
+          .map((line) => line.slice(5).trimStart())
+          .join("\n");
+        if (data) {
+          this.events.push(JSON.parse(data));
+          const waiters = this.waiters;
+          this.waiters = [];
+          for (const wake of waiters) wake();
+        }
+      }
+    }
+  }
+}

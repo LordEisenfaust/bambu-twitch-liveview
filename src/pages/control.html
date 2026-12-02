@@ -1,0 +1,76 @@
+<!doctype html>
+<!--
+  The Control Page: streamer only, never on stream. Works in a normal browser
+  or a narrow OBS Custom Browser Dock.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Control Page</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 12px; font: 14px system-ui, sans-serif; background: #1e1f24; color: #e8e8ec; }
+  h1 { font-size: 18px; margin: 0 0 12px; }
+  h2 { font-size: 15px; margin: 0 0 8px; }
+  section { background: #2a2c33; border-radius: 8px; padding: 12px; margin-bottom: 12px; }
+  label { display: block; margin-bottom: 8px; }
+  input { width: 100%; padding: 6px; margin-top: 2px; border: 1px solid #44464f; border-radius: 4px; background: #16171b; color: inherit; }
+  button { padding: 6px 12px; border: 0; border-radius: 4px; background: #3b82f6; color: #fff; cursor: pointer; }
+  .online { color: #22c55e; } .offline { color: #ef4444; } .connecting { color: #f59e0b; }
+  .error { color: #fca5a5; margin: 6px 0; }
+  .url { display: flex; gap: 6px; margin-top: 6px; }
+  .url input { margin: 0; }
+  #form-error { color: #fca5a5; }
+</style>
+</head>
+<body>
+<h1>Bambu Twitch Liveview</h1>
+<div id="printers"></div>
+<section>
+  <h2>Add a Printer</h2>
+  <form id="add">
+    <label>Name <input name="name" required placeholder="X1C"></label>
+    <label>IP address <input name="ip" required placeholder="192.168.1.50"></label>
+    <label>Serial number <input name="serial" required></label>
+    <label>LAN access code <input name="accessCode" required type="password" autocomplete="off"></label>
+    <button>Add Printer</button> <span id="form-error"></span>
+  </form>
+</section>
+<script>
+  const list = document.getElementById("printers");
+  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+  function render(state) {
+    list.innerHTML = state.printers.map((p) => `
+      <section>
+        <h2>${esc(p.name)} <span class="${esc(p.connection)}">● ${esc(p.connection)}</span></h2>
+        ${p.error ? `<div class="error">${esc(p.error)}</div>` : ""}
+        <div>${esc(p.ip)} · ${esc(p.serial)}</div>
+        ${p.progress ? `<div>${esc(p.printJobName)}: ${p.progress.percent}% · layer ${p.progress.layer}/${p.progress.totalLayers}</div>` : ""}
+        <div class="url"><input readonly value="${esc(p.sceneUrl)}"><button data-copy="${esc(p.sceneUrl)}">Copy</button></div>
+        <small>Scene URL: add it to OBS as a 1920×1080 Browser Source.</small>
+      </section>`).join("");
+  }
+
+  list.addEventListener("click", (e) => {
+    const url = e.target.dataset?.copy;
+    if (url) navigator.clipboard?.writeText(url);
+  });
+
+  document.getElementById("add").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const form = e.target;
+    const res = await fetch("/api/printers", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(Object.fromEntries(new FormData(form))),
+    });
+    document.getElementById("form-error").textContent = res.ok ? "" : (await res.json()).error;
+    if (res.ok) form.reset();
+  });
+
+  new EventSource("/api/control/events").onmessage = (e) => render(JSON.parse(e.data));
+</script>
+</body>
+</html>

@@ -1,0 +1,188 @@
+// The app: one HTTP server serving the Control Page, its API, and one Scene
+// per Printer, with a live connection to every configured Printer.
+import { readFile } from "node:fs/promises";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
+import type { Clock } from "./clock.ts";
+import { PrinterConnection, type Connection } from "./printer-connection.ts";
+import { PrinterStore, type NewPrinter, type PrinterConfig } from "./printer-store.ts";
+import { sceneState, type Progress } from "./scene-state.ts";
+
+export interface AppOptions {
+  port: number;
+  host: string;
+  configPath: string;
+  clock: Clock;
+  /** Port of the Printers' local MQTT broker; 8883 on a real Printer. */
+  printerMqttPort: number;
+  printerReconnectMs: number;
+}
+
+export interface ControlState {
+  printers: Array<{
+    id: string;
+    name: string;
+    ip: string;
+    serial: string;
+    sceneUrl: string;
+    connection: Connection;
+    error: string | null;
+    printJobName: string | null;
+    progress: Progress | null;
+  }>;
+}
+
+const CONTROL = "control";
+
+export interface App {
+  url: string;
+  close(): Promise<void>;
+}
+
+export async function startApp(options: AppOptions): Promise<App> {
+  const store = await PrinterStore.open(options.configPath);
+  const connections = new Map<string, PrinterConnection>();
+  const sceneStreams = new Map<string, Set<ServerResponse>>();
+  const controlStreams = new Map<string, Set<ServerResponse>>();
+
+  const sceneOf = (printer: PrinterConfig) => sceneState(printer, connections.get(printer.id)!.current, options.clock);
+
+  const connect = (printer: PrinterConfig) => {
+    connections.set(
+      printer.id,
+      new PrinterConnection(printer, {
+        port: options.printerMqttPort,
+        reconnectMs: options.printerReconnectMs,
+        onChange: () => {
+          for (const res of sceneStreams.get(printer.id) ?? []) send(res, sceneOf(printer));
+          broadcastControlState();
+        },
+      }),
+    );
+  };
+  for (const printer of store.list()) connect(printer);
+
+  /** What the Control Page shows; never contains access codes. */
+  const controlState = (): ControlState => ({
+    printers: store.list().map((printer) => {
+      const live = connections.get(printer.id)!.current;
+      const scene = sceneOf(printer);
+      return {
+        id: printer.id,
+        name: printer.name,
+        ip: printer.ip,
+        serial: printer.serial,
+        sceneUrl: `${url}/scene/${printer.id}`,
+        connection: live.connection,
+        error: live.error,
+        printJobName: scene.printJobName,
+        progress: scene.progress,
+      };
+    }),
+  });
+  const broadcastControlState = () => {
+    for (const res of controlStreams.get(CONTROL) ?? []) send(res, controlState());
+  };
+
+  const server = createServer(async (req, res) => {
+    try {
+      await route(req, res);
+    } catch (error) {
+      if (error instanceof BadRequest || error instanceof SyntaxError) return json(res, 400, { error: error.message });
+      json(res, 500, { error: (error as Error).message });
+    }
+  });
+
+  async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const path = new URL(req.url ?? "/", "http://x").pathname;
+    let m: RegExpMatchArray | null;
+
+    if (req.method === "POST" && path === "/api/printers") {
+      const printer = await store.add(parseNewPrinter(await readJson(req)));
+      connect(printer);
+      broadcastControlState();
+      return json(res, 201, { id: printer.id, sceneUrl: `${url}/scene/${printer.id}` });
+    }
+    if (req.method === "GET" && path === "/") return page(res, "control.html");
+    if (req.method === "GET" && (m = path.match(/^\/scene\/([^/]+)$/))) {
+      if (!store.get(decodeURIComponent(m[1]!))) return json(res, 404, { error: "No such Printer" });
+      return page(res, "scene.html");
+    }
+    if (req.method === "GET" && path === "/api/printers") {
+      return json(res, 200, controlState());
+    }
+    if (req.method === "GET" && path === "/api/control/events") {
+      openStream(res, controlStreams, CONTROL);
+      return send(res, controlState());
+    }
+    if (req.method === "GET" && (m = path.match(/^\/api\/scenes\/([^/]+)\/events$/))) {
+      const printer = store.get(m[1]!);
+      if (!printer) return json(res, 404, { error: "No such Printer" });
+      openStream(res, sceneStreams, printer.id);
+      return send(res, sceneOf(printer));
+    }
+    json(res, 404, { error: "Not found" });
+  }
+
+  await new Promise<void>((resolve) => server.listen(options.port, options.host, resolve));
+  const url = `http://${options.host}:${(server.address() as AddressInfo).port}`;
+
+  return {
+    url,
+    async close() {
+      for (const streams of [...sceneStreams.values(), ...controlStreams.values()]) {
+        for (const res of streams) res.end();
+      }
+      await Promise.all([...connections.values()].map((c) => c.close()));
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    },
+  };
+}
+
+function openStream(res: ServerResponse, streams: Map<string, Set<ServerResponse>>, key: string): void {
+  res.writeHead(200, {
+    "content-type": "text/event-stream",
+    "cache-control": "no-cache",
+    connection: "keep-alive",
+  });
+  // Browsers' EventSource reconnects by itself; ask it to retry quickly.
+  res.write("retry: 1000\n\n");
+  let set = streams.get(key);
+  if (!set) streams.set(key, (set = new Set()));
+  set.add(res);
+  res.on("close", () => set.delete(res));
+}
+
+async function page(res: ServerResponse, file: string): Promise<void> {
+  const html = await readFile(new URL(`./pages/${file}`, import.meta.url), "utf8");
+  res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" });
+  res.end(html);
+}
+
+function send(res: ServerResponse, data: unknown): void {
+  res.write(`data: ${JSON.stringify(data)}\n\n`);
+}
+
+function json(res: ServerResponse, status: number, body: unknown): void {
+  res.writeHead(status, { "content-type": "application/json" });
+  res.end(JSON.stringify(body));
+}
+
+async function readJson(req: IncomingMessage): Promise<unknown> {
+  let body = "";
+  for await (const chunk of req) body += chunk;
+  return JSON.parse(body || "{}");
+}
+
+function parseNewPrinter(body: unknown): NewPrinter {
+  const b = body as Record<string, unknown>;
+  const field = (key: string) => {
+    const value = typeof b?.[key] === "string" ? (b[key] as string).trim() : "";
+    if (!value) throw new BadRequest(`Missing ${key}`);
+    return value;
+  };
+  return { name: field("name"), ip: field("ip"), serial: field("serial"), accessCode: field("accessCode") };
+}
+
+class BadRequest extends Error {}
