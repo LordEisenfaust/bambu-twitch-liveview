@@ -113,7 +113,8 @@ describe("MakerWorld Slideshow", () => {
     const control = app.controlStates();
     const failed = await control.waitFor((c) => (c.printers[0]!.designPage as any)?.fetch === "failed");
     const page = failed.printers[0]!.designPage as any;
-    expect(page.error).toMatch(/403/);
+    const blocked = { code: "error.blockedByCloudflare", params: { status: 403 } };
+    expect(page.error).toEqual({ code: "error.makerWorldFetchFailed", params: { endpoint: blocked, page: blocked } });
     expect(page.title).toBeNull();
     expect(site.requests).toEqual(["/api/v1/design-service/design/1400373", "/en/models/1400373"]);
     const state = scene.latest;

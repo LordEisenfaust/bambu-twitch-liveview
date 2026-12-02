@@ -2,9 +2,9 @@
 <!--
   The Control Page: streamer only, never on stream. Works in a normal browser
   or a narrow OBS Custom Browser Dock (about 350 px wide). Same family as the Scene
-  (DESIGN.md), at UI scale; text is German like the Scene.
+  (DESIGN.md), at UI scale; text comes from the chosen Language's file.
 -->
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -26,7 +26,14 @@
   body { margin: 0; padding: 12px; background: var(--column); color: var(--text); min-width: 0; overflow-wrap: anywhere;
     font: 500 14px/1.45 Geist, system-ui, sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
   main { max-width: 620px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
-  h1 { font-size: 20px; font-weight: 700; letter-spacing: -.01em; margin: 4px 4px 2px; }
+  h1 { font-size: 20px; font-weight: 700; letter-spacing: -.01em; margin: 0; }
+  .page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 4px 4px 2px; }
+  select { padding: 6px 28px 6px 10px; border: 1px solid var(--track); border-radius: 10px; background: var(--field); color: var(--text); cursor: pointer;
+    font: 500 13px/1.3 Geist, system-ui, sans-serif; font-variant-numeric: tabular-nums; appearance: none; transition: border-color .15s ease;
+    background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+    background-position: calc(100% - 15px) 52%, calc(100% - 10px) 52%; background-size: 5px 5px; background-repeat: no-repeat; }
+  select:hover { border-color: #3d3d46; }
+  select:focus-visible { outline: none; border-color: var(--text); }
   h2 { font-size: 17px; font-weight: 700; letter-spacing: -.01em; margin: 0; }
   section { background: var(--platter); border-radius: 18px; padding: 16px; }
   #printers { display: flex; flex-direction: column; gap: 12px; }
@@ -103,18 +110,21 @@
   <symbol id="i-camera-off" viewBox="0 0 24 24"><path d="M3 3l18 18M9.5 5H15l2 2h2a2 2 0 0 1 2 2v8M17 19H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1M9.6 10.6a3 3 0 0 0 4.2 4.2"/></symbol>
 </svg>
 <main>
-<h1>Bambu Twitch Liveview</h1>
+<header class="page-head">
+  <h1>Bambu Twitch Liveview</h1>
+  <select id="language" data-aria-label="control.language"></select>
+</header>
 <div id="camera-relay"></div>
 <div id="printers"></div>
 <section>
-  <h2>Drucker hinzufügen</h2>
+  <h2 data-text="control.addPrinter"></h2>
   <form id="add" style="margin-top:12px">
-    <label>Name <input name="name" required placeholder="X1C"></label>
-    <label>IP-Adresse <input name="ip" required placeholder="192.168.1.50" inputmode="decimal"></label>
-    <label>Seriennummer <input name="serial" required spellcheck="false"></label>
-    <label>LAN-Zugangscode <input name="accessCode" required type="password" autocomplete="off"></label>
-    <p class="hint">Für die Kamera am Drucker <strong>„LAN Only Liveview“</strong> einschalten (Einstellungen › Netzwerk).</p>
-    <div class="actions"><button>Drucker hinzufügen</button></div>
+    <label><span data-text="control.field.name"></span> <input name="name" required placeholder="X1C"></label>
+    <label><span data-text="control.field.ip"></span> <input name="ip" required placeholder="192.168.1.50" inputmode="decimal"></label>
+    <label><span data-text="control.field.serial"></span> <input name="serial" required spellcheck="false"></label>
+    <label><span data-text="control.field.accessCode"></span> <input name="accessCode" required type="password" autocomplete="off"></label>
+    <p class="hint" data-html="control.cameraHint"></p>
+    <div class="actions"><button data-text="control.addPrinter"></button></div>
     <span id="form-error"></span>
   </form>
 </section>
@@ -123,18 +133,82 @@
   const list = document.getElementById("printers");
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const icon = (name) => `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+
+  // Texts come from the chosen Language's file (ADR 0003); `{name}` in a text is filled from params.
+  let language = null; // { code, name, format, texts }
+  const languageFiles = new Map();
+  const fill = (text, params, wrap) => text.replace(/\{(\w+)\}/g, (m, name) => (name in params ? wrap(params[name]) : m));
+  /** A text as plain text. */
+  const t = (key, params = {}) => fill(language?.texts[key] ?? key, params, String);
+  /** A text as HTML: the text is escaped, params are HTML the caller made safe. */
+  const tHtml = (key, params = {}) => fill(esc(language?.texts[key] ?? key), params, String);
+  /** A message from the server ({ code, params }) as plain text; a param can be a message itself. */
+  const messageText = (msg) => {
+    if (!msg) return "";
+    const params = Object.fromEntries(Object.entries(msg.params ?? {}).map(([name, value]) => [name, value?.code ? messageText(value) : value]));
+    return t(msg.code, params);
+  };
+  /** HTML params of texts set through data-html. */
+  const HTML_PARAMS = { "control.cameraHint": { setting: "<strong>LAN Only Liveview</strong>" } };
+
+  // Built-once markup carries its text keys, so a Language switch re-labels it in place
+  // without touching what the streamer typed.
+  function localize(root = document) {
+    for (const el of root.querySelectorAll("[data-text]")) el.textContent = t(el.dataset.text);
+    for (const el of root.querySelectorAll("[data-html]")) el.innerHTML = tHtml(el.dataset.html, HTML_PARAMS[el.dataset.html]);
+    for (const el of root.querySelectorAll("[data-placeholder]")) el.placeholder = t(el.dataset.placeholder);
+    for (const el of root.querySelectorAll("[data-aria-label]")) el.setAttribute("aria-label", t(el.dataset.ariaLabel));
+    for (const el of root.querySelectorAll("[data-message]")) el.textContent = messageText(JSON.parse(el.dataset.message || "null"));
+  }
+  /** Shows a server message (or nothing) in a form's error line; it re-labels on a Language switch. */
+  function showError(el, msg) {
+    el.dataset.message = msg ? JSON.stringify(msg) : "";
+    el.textContent = messageText(msg);
+  }
+  async function errorOf(res) {
+    return res.ok ? null : ((await res.json().catch(() => null))?.error ?? { code: "error.unexpected", params: { detail: `HTTP ${res.status}` } });
+  }
+  async function useLanguage(code) {
+    if (language?.code === code) return;
+    if (!languageFiles.has(code)) languageFiles.set(code, await (await fetch(`/api/languages/${encodeURIComponent(code)}`)).json());
+    language = languageFiles.get(code);
+    document.documentElement.lang = code;
+    localize();
+  }
+
+  // The Language menu: each Language in its own name, with how much is translated until it is complete.
+  let shownLanguages = null;
+  function renderLanguages({ current, available }) {
+    const select = document.getElementById("language");
+    const key = JSON.stringify(available);
+    if (key !== shownLanguages) {
+      shownLanguages = key;
+      select.innerHTML = available
+        .map((l) => `<option value="${esc(l.code)}" lang="${esc(l.code)}">${esc(l.name)}${l.percent < 100 ? ` · ${l.percent} %` : ""}</option>`)
+        .join("");
+    }
+    select.value = current;
+  }
+  // The page re-labels when the server pushes the new Language; if the switch fails, the menu shows the current one again.
+  document.getElementById("language").addEventListener("change", async (e) => {
+    const body = JSON.stringify({ code: e.target.value });
+    const res = await fetch("/api/language", { method: "PUT", headers: { "content-type": "application/json" }, body }).catch(() => null);
+    if (!res?.ok) e.target.value = language.code;
+  });
+
   const PRINT_JOB_STATES = {
-    idle: "Kein Druck", slicing: "Wird geslict", preparing: "Wird vorbereitet", printing: "Druckt",
-    paused: "Pausiert", finished: "Fertig", failed: "Fehlgeschlagen", unknown: "Unbekannt",
+    idle: "control.printJobState.idle", slicing: "control.printJobState.slicing", preparing: "control.printJobState.preparing",
+    printing: "control.printJobState.printing", paused: "control.printJobState.paused", finished: "control.printJobState.finished",
+    failed: "control.printJobState.failed", unknown: "control.printJobState.unknown",
   };
   const JOB_COLOURS = { printing: "--live", preparing: "--live", slicing: "--live", paused: "--paused", failed: "--failed", finished: "--done" };
   // Connection as icon + word + colour, like the Scene's status head.
   const CONNECTION = {
-    online: ["dot", "Verbunden", "--done"],
-    connecting: ["sync", "Verbindet …", "--offline"],
-    offline: ["offline", "Nicht erreichbar", "--offline"],
+    online: ["dot", "control.connection.online", "--done"],
+    connecting: ["sync", "control.connection.connecting", "--offline"],
+    offline: ["offline", "control.connection.offline", "--offline"],
   };
-  const status = ([name, word, colour]) => `<span class="status" style="--status: var(${colour})">${icon(name)}${word}</span>`;
+  const status = ([name, word, colour]) => `<span class="status" style="--status: var(${colour})">${icon(name)}${esc(word)}</span>`;
   // URLs wrap only after a slash, never inside a word or number.
   const slashBreak = (text) => esc(text).replace(/\//g, "/<wbr>");
   const errorLine = (text) => `<div class="error">${icon("alert")}<span>${text}</span></div>`;
@@ -144,12 +218,15 @@
   // Each Printer keeps its own section across updates, so an open edit form
   // isn't wiped by the live state arriving every few seconds.
   function render(state) {
+    renderLanguages(state.language);
     const relay = state.cameraRelay;
-    const relayWord = relay.status === "unavailable" ? ["camera-off", "Nicht verfügbar", "--failed"] : ["sync", "Startet …", "--offline"];
+    const relayWord = relay.status === "unavailable"
+      ? ["camera-off", t("control.cameraRelay.unavailable"), "--failed"]
+      : ["sync", t("control.cameraRelay.starting"), "--offline"];
     document.getElementById("camera-relay").innerHTML = relay.status === "running" ? "" : `
-      <section><div class="head"><h2>Kamera-Relay</h2>${status(relayWord)}</div>
-      ${relay.status === "unavailable" ? `<p class="hint">Ohne go2rtc zeigt die Scene keine Kamera. Installation: siehe README.</p>` : ""}
-      ${relay.error ? errorLine(esc(relay.error)) : ""}</section>`;
+      <section><div class="head"><h2>${esc(t("control.cameraRelay"))}</h2>${status(relayWord)}</div>
+      ${relay.status === "unavailable" ? `<p class="hint">${esc(t("control.cameraRelay.hint"))}</p>` : ""}
+      ${relay.error ? errorLine(esc(messageText(relay.error))) : ""}</section>`;
     printers = new Map(state.printers.map((p) => [p.id, p]));
     for (const section of [...list.children]) {
       if (!printers.has(section.dataset.id)) section.remove();
@@ -162,36 +239,40 @@
         // Design Page first: it is what the streamer changes while live; the Scene-URL is set up once.
         section.innerHTML = `<div class="info"></div>${designPageForm(p.id)}
           <div class="group">
-            <div class="group-title">Scene-URL <span class="attached-key">· in OBS als Browser-Quelle, 1920×1080</span></div>
-            <div class="url"><div class="scene-url" tabindex="0" aria-label="Scene-URL"></div><button class="secondary" data-copy>Kopieren</button></div>
+            <div class="group-title"><span data-text="control.sceneUrl"></span> <span class="attached-key" data-text="control.sceneUrl.hint"></span></div>
+            <div class="url"><div class="scene-url" tabindex="0" data-aria-label="control.sceneUrl"></div><button class="secondary" data-copy data-text="control.copy"></button></div>
           </div>
           <div class="actions printer-actions"></div><div class="edit"></div>`;
         printerActions(section, p.id);
+        localize(section);
       }
       section.querySelector(".scene-url").innerHTML = slashBreak(p.sceneUrl);
       section.querySelector("[data-copy]").dataset.copy = p.sceneUrl;
       renderDesignPage(section, p);
       list.appendChild(section); // keeps the server's order
       const job = p.printJobState;
+      const [connectionIcon, connectionWord, connectionColour] = CONNECTION[p.connection] ?? ["dot", null, "--offline"];
       section.querySelector(".info").innerHTML = `
-        <div class="head"><h2>${esc(p.name)}</h2>${status(CONNECTION[p.connection] ?? ["dot", esc(p.connection), "--offline"])}</div>
+        <div class="head"><h2>${esc(p.name)}</h2>${status([connectionIcon, connectionWord ? t(connectionWord) : p.connection, connectionColour])}</div>
         <div class="meta">${esc(p.ip)} · ${esc(p.serial)}</div>
-        ${p.error ? errorLine(esc(p.error)) : ""}
+        ${p.error ? errorLine(esc(messageText(p.error))) : ""}
         ${job ? `<div class="job" style="--status: var(${JOB_COLOURS[job] ?? "--offline"})">
-          <div class="job-line"><span><b>${esc(PRINT_JOB_STATES[job] ?? job)}</b>${p.printJobName ? ` · ${esc(p.printJobName)}` : ""}</span>
-          ${p.progress ? `<span><b>${p.progress.percent}</b> % · Schicht <b>${p.progress.layer}</b>/${p.progress.totalLayers}</span>` : ""}</div>
+          <div class="job-line"><span><b>${esc(PRINT_JOB_STATES[job] ? t(PRINT_JOB_STATES[job]) : job)}</b>${p.printJobName ? ` · ${esc(p.printJobName)}` : ""}</span>
+          ${p.progress ? `<span><b>${p.progress.percent}</b> % · ${esc(t("control.layer"))} <b>${p.progress.layer}</b>/${p.progress.totalLayers}</span>` : ""}</div>
           ${p.progress ? `<div class="bar"><div style="width:${p.progress.percent}%"></div></div>` : ""}</div>` : ""}`;
     }
   }
 
   // Edit and remove; removing asks inline first (a native confirm() may not show in an OBS dock).
   function printerActions(section, id, confirming = false) {
-    section.querySelector(".printer-actions").innerHTML = confirming
-      ? `<p class="confirm">Wirklich entfernen? Die Scene-URL funktioniert dann nicht mehr.</p>
-         <button class="danger" data-remove="${esc(id)}">Drucker entfernen</button>
-         <button class="secondary" data-cancel-remove="${esc(id)}">Abbrechen</button>`
-      : `<button class="secondary" data-edit="${esc(id)}">Bearbeiten</button>
-         <button class="danger" data-ask-remove="${esc(id)}">Drucker entfernen</button>`;
+    const actions = section.querySelector(".printer-actions");
+    actions.innerHTML = confirming
+      ? `<p class="confirm" data-text="control.removeConfirm"></p>
+         <button class="danger" data-remove="${esc(id)}" data-text="control.removePrinter"></button>
+         <button class="secondary" data-cancel-remove="${esc(id)}" data-text="control.cancel"></button>`
+      : `<button class="secondary" data-edit="${esc(id)}" data-text="control.edit"></button>
+         <button class="danger" data-ask-remove="${esc(id)}" data-text="control.removePrinter"></button>`;
+    localize(actions);
   }
 
   // Disables a submit button while its request runs, so a double click can't send it twice.
@@ -208,14 +289,14 @@
   function designPageForm(id) {
     return `
       <form class="design-page group" data-printer="${esc(id)}">
-        <div class="group-title">Design-Seite</div>
+        <div class="group-title" data-text="control.designPage"></div>
         <div class="design-page-status"></div>
-        <label>Link zur Design-Seite (gehört zum laufenden Druck, sonst zum nächsten)
+        <label><span data-text="control.designPage.url"></span>
           <input name="url" type="url" placeholder="https://makerworld.com/…" autocomplete="off" spellcheck="false"></label>
         <div class="actions" style="margin-top:0">
-          <button data-submit-design-page>Anhängen</button>
-          <button class="secondary" data-target="scene" data-replace-scene hidden>Die auf der Scene ersetzen</button>
-          <button type="button" class="secondary" data-retry-design-page="${esc(id)}" hidden>Erneut laden</button>
+          <button data-submit-design-page></button>
+          <button class="secondary" data-target="scene" data-replace-scene data-text="control.designPage.replaceScene" hidden></button>
+          <button type="button" class="secondary" data-retry-design-page="${esc(id)}" data-text="control.designPage.retry" hidden></button>
         </div>
         <span class="form-error"></span>
       </form>`;
@@ -225,23 +306,24 @@
     const link = (page) => `<a href="${esc(page.url)}" target="_blank" rel="noopener">${slashBreak(page.shortUrl)}</a>`;
     const form = section.querySelector(".design-page");
     // What was fetched, or why the fetch failed (only ever shown here, never on stream).
+    const hint = (key, params) => `<div class="hint">${esc(t(key, params))}</div>`;
     const fetched = (page) => ({
-      "not-fetched": `<div class="hint">Nur Link (für diese Seite gibt es keine Slideshow)</div>`,
-      fetching: `<div class="hint">Wird geladen …</div>`,
-      fetched: `<div class="hint">Geladen: ${esc(page.title)} · ${page.imageCount} ${page.imageCount === 1 ? "Bild" : "Bilder"}</div>`,
-      failed: errorLine(`Konnte nicht geladen werden: ${esc(page.error)}. Die Scene zeigt nur den Link.`),
-    })[page.fetch] ?? "";
+      "not-fetched": () => hint("control.designPage.notFetched"),
+      fetching: () => hint("control.designPage.fetching"),
+      fetched: () => hint(page.imageCount === 1 ? "control.designPage.fetchedOne" : "control.designPage.fetchedMany", { title: page.title, count: page.imageCount }),
+      failed: () => errorLine(esc(t("control.designPage.failed", { reason: messageText(page.error) }))),
+    })[page.fetch]?.() ?? "";
     const row = (label, page, target) => page
-      ? `<div class="attached"><div><div class="attached-key">${label}</div>${link(page)}${fetched(page)}</div>
-          <button type="button" class="secondary" data-remove-design-page="${target}">Link entfernen</button></div>`
+      ? `<div class="attached"><div><div class="attached-key">${esc(t(label))}</div>${link(page)}${fetched(page)}</div>
+          <button type="button" class="secondary" data-remove-design-page="${target}">${esc(t("control.designPage.remove"))}</button></div>`
       : "";
     const failed = [p.designPage, p.nextDesignPage].some((page) => page?.fetch === "failed");
     // `designPage` is what the Scene shows: on Done! and Printer idle, the last finished Print Job's.
     form.querySelector(".design-page-status").innerHTML =
-      row("Auf der Scene", p.designPage, "scene") + row("Für den nächsten Druck", p.nextDesignPage, "next");
+      row("control.designPage.onScene", p.designPage, "scene") + row("control.designPage.next", p.nextDesignPage, "next");
     form.querySelector("[data-retry-design-page]").hidden = !failed;
     const printing = PRINTING.has(p.printJobState);
-    form.querySelector("[data-submit-design-page]").textContent = printing && p.designPage ? "Ersetzen" : "Anhängen";
+    form.querySelector("[data-submit-design-page]").textContent = t(printing && p.designPage ? "control.designPage.replace" : "control.designPage.attach");
     form.querySelector("[data-replace-scene]").hidden = printing || !p.designPage;
   }
 
@@ -250,7 +332,7 @@
   async function designPageRequest(form, init, target) {
     const query = target ? `?for=${encodeURIComponent(target)}` : "";
     const res = await fetch(`/api/printers/${encodeURIComponent(form.dataset.printer)}/design-page${query}`, init);
-    form.querySelector(".form-error").textContent = res.ok ? "" : (await res.json()).error;
+    showError(form.querySelector(".form-error"), await errorOf(res));
     return res.ok;
   }
 
@@ -267,25 +349,27 @@
   });
 
   function openEdit(section, p) {
-    section.querySelector(".edit").innerHTML = `
+    const edit = section.querySelector(".edit");
+    edit.innerHTML = `
       <form>
-        <div class="group-title">Drucker bearbeiten</div>
-        <label>Name <input name="name" required value="${esc(p.name)}"></label>
-        <label>IP-Adresse <input name="ip" required value="${esc(p.ip)}" inputmode="decimal"></label>
-        <label>Seriennummer <input name="serial" required value="${esc(p.serial)}" spellcheck="false"></label>
-        <label>LAN-Zugangscode <input name="accessCode" type="password" autocomplete="off" placeholder="leer lassen = unverändert"></label>
-        <div class="actions"><button>Speichern</button><button type="button" class="secondary" data-cancel>Abbrechen</button></div>
+        <div class="group-title" data-text="control.editPrinter"></div>
+        <label><span data-text="control.field.name"></span> <input name="name" required value="${esc(p.name)}"></label>
+        <label><span data-text="control.field.ip"></span> <input name="ip" required value="${esc(p.ip)}" inputmode="decimal"></label>
+        <label><span data-text="control.field.serial"></span> <input name="serial" required value="${esc(p.serial)}" spellcheck="false"></label>
+        <label><span data-text="control.field.accessCode"></span> <input name="accessCode" type="password" autocomplete="off" data-placeholder="control.accessCodeUnchanged"></label>
+        <div class="actions"><button data-text="control.save"></button><button type="button" class="secondary" data-cancel data-text="control.cancel"></button></div>
         <span class="form-error"></span>
       </form>`;
-    section.querySelector(".edit form").addEventListener("submit", async (e) => {
+    localize(edit);
+    edit.querySelector("form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const res = await busy(e.submitter, () => fetch(`/api/printers/${encodeURIComponent(p.id)}`, {
         method: "PUT",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(Object.fromEntries(new FormData(e.target))),
       }));
-      if (res.ok) section.querySelector(".edit").innerHTML = "";
-      else e.target.querySelector(".form-error").textContent = (await res.json()).error;
+      if (res.ok) edit.innerHTML = "";
+      else showError(e.target.querySelector(".form-error"), await errorOf(res));
     });
   }
 
@@ -296,14 +380,14 @@
       const copied = await navigator.clipboard?.writeText(copy).then(() => true, () => false);
       // Without clipboard access (some docks), select the URL so Ctrl+C works.
       if (!copied) getSelection().selectAllChildren(section.querySelector(".scene-url"));
-      e.target.textContent = copied ? "Kopiert" : "Markiert";
-      setTimeout(() => (e.target.textContent = "Kopieren"), 1500);
+      e.target.textContent = t(copied ? "control.copied" : "control.selected");
+      setTimeout(() => (e.target.textContent = t("control.copy")), 1500);
     }
     if (removeDesignPage) await designPageRequest(e.target.closest("form"), { method: "DELETE" }, removeDesignPage);
     if (retryDesignPage) {
       const form = e.target.closest("form");
       const res = await fetch(`/api/printers/${encodeURIComponent(form.dataset.printer)}/design-page/retry`, { method: "POST" });
-      form.querySelector(".form-error").textContent = res.ok ? "" : (await res.json()).error;
+      showError(form.querySelector(".form-error"), await errorOf(res));
     }
     if (edit && printers.has(edit)) openEdit(section, printers.get(edit));
     if (e.target.hasAttribute?.("data-cancel")) section.querySelector(".edit").innerHTML = "";
@@ -320,11 +404,16 @@
       headers: { "content-type": "application/json" },
       body: JSON.stringify(Object.fromEntries(new FormData(form))),
     }));
-    document.getElementById("form-error").textContent = res.ok ? "" : (await res.json()).error;
+    showError(document.getElementById("form-error"), await errorOf(res));
     if (res.ok) form.reset();
   });
 
-  new EventSource("/api/control/events").onmessage = (e) => render(JSON.parse(e.data));
+  // States are handled one after another, each in its Language, so a switch never renders half-translated.
+  let rendering = Promise.resolve();
+  new EventSource("/api/control/events").onmessage = (e) => {
+    const state = JSON.parse(e.data);
+    rendering = rendering.then(() => useLanguage(state.language.current)).then(() => render(state)).catch((error) => console.error(error));
+  };
 </script>
 </body>
 </html>

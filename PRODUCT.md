@@ -40,13 +40,13 @@ Local only and all in one. The app talks only to the Printer on the local networ
 - Planned: a side-by-side Scene for two Printers (#2), a `!model` chat command (#1).
 - Fixed Scene layout "A, Sidebar": camera ~70% on the left; right column with Print Job progress on top, Slideshow in the middle, QR code and short URL at the bottom. The current colours and fonts are placeholders (issue #7).
 - Terminology is fixed in `GLOSSARY.md` (Scene, Slideshow, Control Page, Printer, Print Job, Design, Design Page); use those words in code, docs and UI copy.
-- The Control Page is German like the Scene and uses the Scene's visual family at UI scale (decided 2026-12-02). Error messages the server sends to the Control Page are German too; only technical details inside them (network errors, HTTP codes) and console logs stay English.
+- The Control Page uses the Scene's visual family at UI scale (decided 2026-12-02). Both pages show their text in the **Language** chosen on the Control Page (issue #20): English by default, German for the owner's channel. Every text lives in one JSON file per Language in `src/pages/languages/`; the server sends message codes the pages translate (ADR 0003). Only technical details inside messages (network errors, HTTP codes) and console logs stay English.
 
 ## Brand Commitments
 
 - No existing channel branding to match: the Scene gets its own look.
 - The Scene follows the category standard on purpose (chosen 2026-12-02 over novel visual worlds): a calm, dark stream overlay at the craft level of Apple Live Activities. The style is fixed, not themeable. It must not read as a gamer RGB overlay, an admin dashboard, or Bambu Studio / Bambu Handy, and nothing in it competes with the camera.
-- On-stream text is **German**: the viewers are German-speaking, so every word the Scene shows (state cards, labels such as "Now printing") is German. Domain terms in code and docs stay English per `GLOSSARY.md`.
+- On-stream text follows the chosen **Language**: the owner's viewers are German-speaking, so the owner's Scene runs in German; other streamers pick theirs. Domain terms in code and docs stay English per `GLOSSARY.md`.
 
 ## Evidence on Hand
 

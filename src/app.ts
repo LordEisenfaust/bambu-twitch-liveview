@@ -1,15 +1,18 @@
 // The app: one HTTP server serving the Control Page, its API, and one Scene
 // per Printer, with a live connection to every configured Printer.
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { fileURLToPath } from "node:url";
 import type { AddressInfo } from "node:net";
 import { CameraRelay, type CameraRelayOptions, type CameraRelayState } from "./camera-relay.ts";
 import type { Clock } from "./clock.ts";
-import { InvalidDesignPageUrl, parseDesignPage, type DesignPage } from "./design-page.ts";
+import { parseDesignPage, type DesignPage } from "./design-page.ts";
 import { DesignPageFetches, type ControlDesignPage } from "./design-page-fetches.ts";
 import { BadRequest, font, json, page, parseNewPrinter, readJson } from "./http.ts";
+import { Languages, REFERENCE_LANGUAGE, type LanguageChoice } from "./languages.ts";
 import { LivePrinters } from "./live-printers.ts";
 import { LiveStreams } from "./live-streams.ts";
 import { PlatePreviews } from "./plate-previews.ts";
+import { message, MessageError, type Message } from "./message.ts";
 import type { Connection } from "./printer-connection.ts";
 import { PrinterStore, type PrinterConfig } from "./printer-store.ts";
 import { printJobState, type PrintJobState } from "./print-job-state.ts";
@@ -34,6 +37,8 @@ export interface AppOptions {
   /** MakerWorld's base URL; https://makerworld.com unless tests point it at a fake Design Page site. */
   makerWorldUrl?: string;
   cameraRelay: Omit<CameraRelayOptions, "host">;
+  /** The folder of Language files; the app's own `pages/languages/` unless tests give another. */
+  languagesDir?: string;
 }
 
 export interface ControlState {
@@ -44,7 +49,8 @@ export interface ControlState {
     serial: string;
     sceneUrl: string;
     connection: Connection;
-    error: string | null;
+    /** Why the Printer can't be reached. */
+    error: Message | null;
     /** What the Printer last reported about its Print Job; null before its first report. */
     printJobState: PrintJobState | null;
     printJobName: string | null;
@@ -55,6 +61,7 @@ export interface ControlState {
     nextDesignPage: ControlDesignPage | null;
   }>;
   cameraRelay: CameraRelayState;
+  language: { current: string; available: LanguageChoice[] };
 }
 
 /** The Printer's camera as the Scene page plays it over WebRTC from go2rtc on the app's host. */
@@ -72,7 +79,7 @@ export interface App {
 function parseTarget(value: unknown): DesignPageTarget | null {
   if (value === undefined || value === null || value === "") return null;
   if (value === "scene" || value === "next") return value;
-  throw new BadRequest(`Unbekanntes Ziel für die Design-Seite: ${String(value)}`);
+  throw new BadRequest(message("error.unknownDesignPageTarget", { target: String(value) }));
 }
 
 /** Handles a request for one Printer, named by the route's first path segment. */
@@ -80,6 +87,9 @@ type PrinterHandler = (req: IncomingMessage, res: ServerResponse, printer: Print
 
 export async function startApp(options: AppOptions): Promise<App> {
   const store = await PrinterStore.open(options.configPath);
+  const languages = await Languages.load(options.languagesDir ?? fileURLToPath(new URL("./pages/languages/", import.meta.url)));
+  /** The chosen Language, or English if none was chosen or its file is gone. */
+  const language = () => (store.language && languages.has(store.language) ? store.language : REFERENCE_LANGUAGE);
   const streams = new LiveStreams();
   const platePreviews = new PlatePreviews({ ftpsPort: options.printerFtpsPort }, (printerId) => broadcastScene(printerId));
   const designPageFetches = new DesignPageFetches(
@@ -113,7 +123,11 @@ export async function startApp(options: AppOptions): Promise<App> {
     cameraRelay.state.status === "running" ? { relayPort: options.cameraRelay.apiPort, stream: printer.id } : null;
   const sceneOf = (printer: PrinterConfig) => {
     const { live, printJobs } = printers.get(printer.id)!;
-    return { ...sceneState(printer, live, printJobs, options.clock, platePreviews.urls(printer.id)), camera: cameraOf(printer) };
+    return {
+      ...sceneState(printer, live, printJobs, options.clock, platePreviews.urls(printer.id)),
+      camera: cameraOf(printer),
+      language: language(),
+    };
   };
   /** Broadcasts with the Printer's current settings; a removed Printer has no Scene left. */
   const broadcastScene = (printerId: string) => {
@@ -142,6 +156,7 @@ export async function startApp(options: AppOptions): Promise<App> {
       };
     }),
     cameraRelay: cameraRelay.state,
+    language: { current: language(), available: languages.choices() },
   });
   const broadcastControlState = () => streams.sendControl(controlState);
 
@@ -168,7 +183,7 @@ export async function startApp(options: AppOptions): Promise<App> {
       handle(_req, res, printer) {
         const { printJobs } = printers.get(printer.id)!;
         const failed = [printJobs.designPage, printJobs.nextDesignPage].filter((p) => designPageFetches.failed(p));
-        if (failed.length === 0) return json(res, 409, { error: "Es gibt keine fehlgeschlagene Design-Seite zum erneuten Laden." });
+        if (failed.length === 0) return json(res, 409, { error: message("error.nothingToRetry") });
         for (const designPage of failed) fetchDesignPage(printer.id, designPage!);
         broadcastControlState();
         json(res, 200, {});
@@ -217,7 +232,7 @@ export async function startApp(options: AppOptions): Promise<App> {
       path: /^\/api\/scenes\/([^/]+)\/plate-preview\.png$/,
       handle(req, res, printer) {
         const png = platePreviews.png(printer.id, Number(new URL(req.url ?? "/", "http://x").searchParams.get("n")));
-        if (!png) return json(res, 404, { error: "Keine Plattenvorschau" });
+        if (!png) return json(res, 404, { error: message("error.noPlatePreview") });
         res.writeHead(200, { "content-type": "image/png", "cache-control": "no-cache" });
         res.end(png);
       },
@@ -247,24 +262,39 @@ export async function startApp(options: AppOptions): Promise<App> {
     if (req.method === "GET" && path === "/") return page(res, "control.html");
     if (req.method === "GET" && path.startsWith("/fonts/") && (await font(res, path.slice("/fonts/".length)))) return;
     if (req.method === "GET" && path === "/api/printers") return json(res, 200, controlState());
+    if (req.method === "PUT" && path === "/api/language") {
+      const code = ((await readJson(req)) as Record<string, unknown>)?.code;
+      if (typeof code !== "string" || !languages.has(code)) {
+        throw new BadRequest(message("error.unknownLanguage", { code: String(code) }));
+      }
+      await store.setLanguage(code);
+      for (const printer of store.list()) broadcastScene(printer.id);
+      broadcastControlState();
+      return json(res, 200, {});
+    }
+    const languageTexts = req.method === "GET" ? path.match(/^\/api\/languages\/([^/]+)$/) : null;
+    if (languageTexts) {
+      const texts = languages.texts(decodeURIComponent(languageTexts[1]!));
+      return texts ? json(res, 200, texts) : json(res, 404, { error: message("error.notFound") });
+    }
     if (req.method === "GET" && path === "/api/control/events") return streams.openControl(res, controlState());
     for (const { method, path: pattern, handle } of printerRoutes) {
       const m = req.method === method ? path.match(pattern) : null;
       if (!m) continue;
       const printer = store.get(decodeURIComponent(m[1]!));
-      if (!printer) return json(res, 404, { error: "Diesen Drucker gibt es nicht." });
+      if (!printer) return json(res, 404, { error: message("error.noSuchPrinter") });
       return handle(req, res, printer);
     }
-    json(res, 404, { error: "Nicht gefunden" });
+    json(res, 404, { error: message("error.notFound") });
   }
 
   const server = createServer(async (req, res) => {
     try {
       await route(req, res);
     } catch (error) {
-      if (error instanceof SyntaxError) return json(res, 400, { error: "Die Anfrage ist kein gültiges JSON." });
-      if (error instanceof BadRequest || error instanceof InvalidDesignPageUrl) return json(res, 400, { error: error.message });
-      json(res, 500, { error: (error as Error).message });
+      if (error instanceof SyntaxError) return json(res, 400, { error: message("error.invalidJson") });
+      if (error instanceof MessageError) return json(res, 400, { error: error.reason });
+      json(res, 500, { error: message("error.unexpected", { detail: (error as Error).message }) });
     }
   });
 

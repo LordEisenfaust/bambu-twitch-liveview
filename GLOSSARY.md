@@ -18,6 +18,10 @@ _Avoid_: Diashow, carousel, gallery
 The streamer-only page where Printers are set up and a Design Page is attached to a Print Job; never shown on stream.
 _Avoid_: Admin, dashboard, settings, dock
 
+**Language**:
+The one language, chosen by the streamer, in which both the Control Page and the Scene show their text.
+_Avoid_: Locale, translation, UI language
+
 ### Printing
 
 **Printer**:

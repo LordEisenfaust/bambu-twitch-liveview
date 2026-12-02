@@ -2,6 +2,7 @@
 // it (QR code + short URL, and the Slideshow once fetched). A pasted URL is a
 // "link only" Design Page; a Design Page source (design-page-sources.ts) may
 // turn it into a "fetched" one with the Design's data, keeping the same `url`.
+import { message, MessageError } from "./message.ts";
 import QRCode from "qrcode";
 
 /** What a Design Page source fetches about a Design. */
@@ -44,13 +45,13 @@ export function parseDesignPage(input: unknown): DesignPage {
   try {
     url = new URL(text);
   } catch {
-    throw new InvalidDesignPageUrl("Das ist kein Link.");
+    throw new InvalidDesignPageUrl(message("error.designPageNotAUrl"));
   }
-  if (url.protocol !== "http:" && url.protocol !== "https:") throw new InvalidDesignPageUrl("Das ist kein Web-Link (http oder https).");
+  if (url.protocol !== "http:" && url.protocol !== "https:") throw new InvalidDesignPageUrl(message("error.designPageNotAWebUrl"));
   return { status: "link-only", url: text };
 }
 
-export class InvalidDesignPageUrl extends Error {}
+export class InvalidDesignPageUrl extends MessageError {}
 
 /** The readable URL text under the QR code: host and path, without scheme, "www.", query or fragment. */
 export function shortUrl(url: string): string {

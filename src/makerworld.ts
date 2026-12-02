@@ -6,6 +6,7 @@
 // Both carry the same design object (verified against recordings, see
 // test/fixtures/makerworld): the endpoint's response body is the design, the
 // page has it at `props.pageProps.design`.
+import { message, MessageError, reasonOf, type Message } from "./message.ts";
 import type { Design } from "./design-page.ts";
 import type { DesignPageSource } from "./design-page-sources.ts";
 
@@ -31,16 +32,16 @@ export class MakerWorldSource implements DesignPageSource {
 
   async fetch(url: URL): Promise<Design> {
     const id = url.pathname.match(DESIGN_PATH)![1]!;
-    let endpointError: string;
+    let endpoint: string | Message;
     try {
       return parseDesign(await this.get(`/api/v1/design-service/design/${id}`, "application/json", (body) => JSON.parse(body)));
     } catch (error) {
-      endpointError = (error as Error).message;
+      endpoint = reasonOf(error);
     }
     try {
       return parseDesign(await this.get(`/en/models/${id}`, "text/html", nextDataDesign));
     } catch (error) {
-      throw new Error(`MakerWorld-Design-Schnittstelle: ${endpointError}; Design-Seite: ${(error as Error).message}`);
+      throw new MessageError(message("error.makerWorldFetchFailed", { endpoint, page: reasonOf(error) }));
     }
   }
 
@@ -52,8 +53,10 @@ export class MakerWorldSource implements DesignPageSource {
     });
     const body = await res.text();
     if (!res.ok) {
-      const blocked = res.status === 403 && /cloudflare|challenge|Just a moment/i.test(body) ? " (von Cloudflare blockiert)" : "";
-      throw new Error(`HTTP ${res.status}${blocked}`);
+      if (res.status === 403 && /cloudflare|challenge|Just a moment/i.test(body)) {
+        throw new MessageError(message("error.blockedByCloudflare", { status: res.status }));
+      }
+      throw new Error(`HTTP ${res.status}`);
     }
     return parse(body);
   }
@@ -61,14 +64,14 @@ export class MakerWorldSource implements DesignPageSource {
 
 function nextDataDesign(html: string): unknown {
   const m = html.match(/<script[^>]*\bid="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
-  if (!m) throw new Error("keine __NEXT_DATA__ in der Seite");
+  if (!m) throw new MessageError(message("error.noNextData"));
   return (JSON.parse(m[1]!) as { props?: { pageProps?: { design?: unknown } } })?.props?.pageProps?.design;
 }
 
 /** Reads the fields the Slideshow needs from a MakerWorld design object. */
 function parseDesign(raw: unknown): Design {
   const d = raw as Record<string, any> | null | undefined;
-  if (!d || typeof d.title !== "string" || !d.title) throw new Error("keine Design-Daten in der Antwort");
+  if (!d || typeof d.title !== "string" || !d.title) throw new MessageError(message("error.noDesignData"));
   const pictures: unknown[] = Array.isArray(d.designExtension?.design_pictures) ? d.designExtension.design_pictures : [];
   const images = [d.coverUrl, ...pictures.map((p) => (p as { url?: unknown })?.url)].filter(
     (u): u is string => typeof u === "string" && /^https?:\/\//.test(u),

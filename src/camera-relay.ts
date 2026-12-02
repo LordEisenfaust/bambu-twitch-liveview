@@ -7,6 +7,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
+import { message, type Message } from "./message.ts";
 import type { PrinterConfig } from "./printer-store.ts";
 
 export interface CameraRelayOptions {
@@ -27,7 +28,7 @@ export type CameraRelayStatus = "starting" | "running" | "unavailable";
 export interface CameraRelayState {
   status: CameraRelayStatus;
   /** Why the camera relay isn't running, for the Control Page. */
-  error: string | null;
+  error: Message | null;
 }
 
 /** The go2rtc config for these Printers: one stream per Printer, named by its id. */
@@ -157,14 +158,14 @@ export class CameraRelay {
         status: "unavailable",
         error:
           error.code === "ENOENT"
-            ? `go2rtc nicht gefunden (${this.options.binary}): Die Scene zeigt keine Kamera. Installation: siehe README.`
-            : `go2rtc konnte nicht gestartet werden: ${error.message}`,
+            ? message("error.go2rtcNotFound", { binary: this.options.binary })
+            : message("error.go2rtcNotStarted", { detail: error.message }),
       });
     });
     child.once("exit", (code, signal) => {
       if (this.child !== child) return; // stopped on purpose
       this.child = null;
-      this.setState({ status: "starting", error: `go2rtc wurde beendet (${signal ?? `Exit-Code ${code}`}) und startet neu.` });
+      this.setState({ status: "starting", error: signal ? message("error.go2rtcKilled", { signal }) : message("error.go2rtcExited", { code: String(code) }) });
       this.restartTimer = setTimeout(() => {
         this.restartTimer = null;
         if (!this.closed && !this.child) this.startChild();
