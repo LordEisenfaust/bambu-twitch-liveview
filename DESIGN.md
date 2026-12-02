@@ -210,7 +210,7 @@ components:
 
 The Scene is the category standard played straight: a near-black column on the right of a 1920×1080 stream, holding three soft graphite platters, beside a camera that runs edge to edge on the left. Everything in the column behaves like a system Live Activity: one big number, one solid bar, a few labelled facts, all in white Geist with tabular figures. The camera is the show; the column is a quiet instrument next to it.
 
-The system runs at two scales from one palette, one family and one icon sprite. Broadcast scale is the Scene: every glyph survives a stream encoder, a downscale and a phone screen, so the smallest on-stream text is 19px and the hero numeral is 136px. UI scale is the Control Page, which only the streamer sees, in a browser or a narrow OBS dock: the same Column Black page and Graphite Platters, shrunk to 12–20px type, 18px platters and 10px controls. Colour is almost absent at both scales: greys carry structure, one blue carries live progress, and four state colours appear only for state, always paired with a drawn icon and a German word.
+The system runs at two scales from one palette, one family and one icon sprite. Broadcast scale is the Scene: every glyph survives a stream encoder, a downscale and a phone screen, so the smallest on-stream text is 19px and the hero numeral is 136px. UI scale is the Control Page, which only the streamer sees, in a browser or a narrow OBS dock: the same Column Black page and Graphite Platters, shrunk to 12–20px type, 18px platters and 10px controls. Colour is almost absent at both scales: greys carry structure, one blue carries live progress, and four state colours appear only for state, always paired with a drawn icon and a word in the chosen Language.
 
 The system refuses neon glows, gradient bars, dashboard chrome and frosted glass. It is dark only and fixed, not themeable.
 
@@ -220,7 +220,7 @@ The system refuses neon glows, gradient bars, dashboard chrome and frosted glass
 - White Geist with tabular figures everywhere; units set smaller and muted beside their numbers.
 - One accent (blue) for live progress; state colours only for state, never decoration.
 - Actions are Paper White or Raised Graphite, never blue.
-- All copy, on stream and off, is German; domain names stay as the product uses them (Scene, Design-Seite, Drucker).
+- All copy, on stream and off, is in the chosen Language (German on the owner's channel); domain names stay as the product uses them in that Language (Scene, Design-Seite, Drucker in German).
 
 ## Colors
 
@@ -251,7 +251,7 @@ A graphite-and-white palette with a single blue voice and four reserved state co
 ### Named Rules
 **The One Voice Rule.** Live Blue appears only on live progress (bar fill and the printing status icon). It never colours a heading, link, border, button or decoration. Primary actions are Paper White for this reason.
 
-**The Colour Comes With A Word Rule.** A state colour is never shown alone: it always sits next to a drawn icon and a German word ("Druckt", "Pausiert", "Fehlgeschlagen", "Fertig", "Bereit", "Offline", "Verbunden", "Nicht verfügbar"). Colour-blind viewers read the word.
+**The Colour Comes With A Word Rule.** A state colour is never shown alone: it always sits next to a drawn icon and a word in the chosen Language (in German: "Druckt", "Pausiert", "Fehlgeschlagen", "Fertig", "Bereit", "Offline", "Verbunden", "Nicht verfügbar"). Colour-blind viewers read the word.
 
 **The Bar Takes The State Rule.** The progress bar fill and the status icon read their colour from one `--status` variable, so in a paused or failed state the bar turns that state's colour instead of staying blue.
 
@@ -331,7 +331,7 @@ Drawn inline SVG symbols in a per-page sprite on a 24×24 viewBox: 2px round-cap
 - Scene: 14px tall; Control Page: 6px tall. Track Grey pill; fill is a pill in the current `--status` colour (Live Blue while printing). Width animates over 0.8s on the expo ease-out. Solid colour only.
 
 ### Status Head
-- Scene: icon (24px) in the state colour plus the German state word in Paper White, 22px/500; Printer name right-aligned in Muted Grey, ellipsised.
+- Scene: icon (24px) in the state colour plus the state word in Paper White, 22px/500; Printer name right-aligned in Muted Grey, ellipsised.
 - Control Page: section title left, connection right as a 15px icon in its state colour plus a 13px Paper White word. Verbunden is a Done Green dot; Verbindet … (sync icon) and Nicht erreichbar (offline icon) are Offline Grey. The camera relay section appears only when the relay is not running: "Startet …" in grey, "Nicht verfügbar" with the camera-off icon in Signal Red.
 
 ### State Card
@@ -381,10 +381,10 @@ Drawn inline SVG symbols in a per-page sprite on a 24×24 viewBox: 2px round-cap
 
 ### Do:
 - **Do** keep Live Blue for live progress only (The One Voice Rule); primary buttons are Paper White on Column Black.
-- **Do** pair every state colour with a drawn icon and a German word.
+- **Do** pair every state colour with a drawn icon and a word.
 - **Do** keep red for errors, destructive actions and an unavailable camera relay; connecting and unreachable are grey.
 - **Do** set units at 0.62em, weight 500, muted, beside their number on the Scene.
-- **Do** keep every figure tabular and every word German, sentence case.
+- **Do** keep every figure tabular and every word in the chosen Language, sentence case.
 - **Do** nest radii: card 36px > platter 32px > QR 22px > tile 20px on the Scene; platter 18px > control 10px on the Control Page.
 - **Do** use the expo ease-out (`cubic-bezier(.16, 1, .3, 1)`) for entrances and value changes; UI state changes take 0.15s ease.
 - **Do** say why in words when numbers are missing, instead of showing dashes.

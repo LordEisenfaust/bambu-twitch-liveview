@@ -4,6 +4,7 @@
 // The only message it ever publishes is that `pushall` request.
 import mqtt, { type MqttClient } from "mqtt";
 import type { Clock } from "./clock.ts";
+import { message, type Message } from "./message.ts";
 import type { PrinterConfig } from "./printer-store.ts";
 
 /** The merged `print` object of the Printer's reports. */
@@ -14,7 +15,7 @@ export type Connection = "connecting" | "online" | "offline";
 export interface PrinterConnectionState {
   connection: Connection;
   /** Why the Printer can't be reached, for the Control Page. */
-  error: string | null;
+  error: Message | null;
   status: PrinterStatus;
 }
 
@@ -106,8 +107,8 @@ export class PrinterConnection {
   }
 }
 
-function describeError(error: Error & { code?: unknown }): string {
+function describeError(error: Error & { code?: unknown }): Message {
   // CONNACK return codes 4 (bad user name or password) and 5 (not authorized).
-  if (error.code === 4 || error.code === 5) return "Falscher LAN-Zugangscode: Der Drucker hat die Anmeldung abgelehnt.";
-  return `Drucker nicht erreichbar (${error.message}). Prüfe die IP-Adresse und ob der Drucker eingeschaltet ist.`;
+  if (error.code === 4 || error.code === 5) return message("error.accessCodeRejected");
+  return message("error.printerUnreachable", { detail: error.message });
 }

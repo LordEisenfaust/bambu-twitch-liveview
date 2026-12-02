@@ -52,7 +52,7 @@ describe("Setting up a Printer on the Control Page", () => {
 
     const state = await app.controlStates().waitFor((s) => s.printers[0]?.error !== null);
     expect(state.printers[0]).toMatchObject({ connection: "offline" });
-    expect(state.printers[0]!.error).toMatch(/Zugangscode/);
+    expect(state.printers[0]!.error).toEqual({ code: "error.accessCodeRejected" });
   });
 
   it("a Printer that can't be reached is reported on the Control Page", async () => {
@@ -63,7 +63,7 @@ describe("Setting up a Printer on the Control Page", () => {
 
     const state = await app.controlStates().waitFor((s) => s.printers[0]?.error !== null);
     expect(state.printers[0]).toMatchObject({ connection: "offline" });
-    expect(state.printers[0]!.error).toMatch(/nicht erreichbar/);
+    expect(state.printers[0]!.error).toMatchObject({ code: "error.printerUnreachable", params: { detail: expect.any(String) } });
   });
 
   it("a Printer with missing fields is rejected", async () => {
@@ -79,7 +79,7 @@ describe("Setting up a Printer on the Control Page", () => {
     expect(await app.listPrinters()).toEqual([]);
   });
 
-  it("a missing field is reported in German on the Control Page", async () => {
+  it("a missing field is reported by name, as a message code for the Control Page to translate", async () => {
     app = await startTestApp({ printerMqttPort: 1 });
 
     const res = await fetch(`${app.url}/api/printers`, {
@@ -89,7 +89,7 @@ describe("Setting up a Printer on the Control Page", () => {
     });
 
     expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: "LAN-Zugangscode fehlt." });
+    expect(await res.json()).toEqual({ error: { code: "error.missingField.accessCode" } });
   });
 });
 

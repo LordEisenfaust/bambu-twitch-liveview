@@ -3,6 +3,7 @@
 // Scene only ever sees the Design Page itself.
 import { shortUrl, type Design, type DesignPage } from "./design-page.ts";
 import { DesignPageSources } from "./design-page-sources.ts";
+import { message, type Message } from "./message.ts";
 
 /** A Design Page as the Control Page shows it: what was fetched, or why the fetch failed. */
 export interface ControlDesignPage {
@@ -11,12 +12,12 @@ export interface ControlDesignPage {
   /** "not-fetched": no Design Page source for the URL's site, so it stays link only. */
   fetch: "not-fetched" | "fetching" | "fetched" | "failed";
   /** Why the fetch failed; shown only on the Control Page, never on stream. */
-  error: string | null;
+  error: Message | null;
   title: string | null;
   imageCount: number | null;
 }
 
-type FetchState = { status: "fetching" } | { status: "failed"; error: string };
+type FetchState = { status: "fetching" } | { status: "failed"; error: Message };
 
 export class DesignPageFetches {
   private readonly sources: DesignPageSources;
@@ -44,7 +45,8 @@ export class DesignPageFetches {
         onFetched({ status: "fetched", url: page.url, design });
       },
       (error: unknown) => {
-        this.unfinished.set(page, { status: "failed", error: (error as Error)?.message ?? String(error) });
+        const detail = (error as Error)?.message ?? String(error);
+        this.unfinished.set(page, { status: "failed", error: message("error.designPageFetchFailed", { detail }) });
         this.onFailed();
       },
     );
@@ -56,7 +58,7 @@ export class DesignPageFetches {
    */
   restored(page: DesignPage | null): void {
     if (page?.status !== "link-only" || !this.sources.sourceFor(page.url)) return;
-    this.unfinished.set(page, { status: "failed", error: "vor dem Neustart der App nicht mehr geladen" });
+    this.unfinished.set(page, { status: "failed", error: message("error.designPageNotFetchedBeforeRestart") });
   }
 
   failed(page: DesignPage | null): boolean {

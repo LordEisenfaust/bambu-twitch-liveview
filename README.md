@@ -13,6 +13,18 @@ npm start     # starts the app; open the printed Control Page URL
 
 On the Control Page, add a Printer (name, IP address, serial number, LAN access code). Copy its Scene URL into OBS as a 1920×1080 Browser Source. Each Printer gets its own Scene URL; edit or remove a Printer on the Control Page and the app follows without a restart (leave the access code empty when editing to keep the current one). The Control Page also works as an OBS Custom Browser Dock.
 
+### Language
+
+Pick the Language in the Control Page's header. It applies to the Control Page and every Scene at once (open Scenes switch live, no OBS reload) and is saved in the config file. A fresh install starts in English; **if you used the app before, it was German: choose Deutsch once after updating, before going live.**
+
+Each Language is one file in `src/pages/languages/`, named by its code (`en.json`, `de.json`):
+
+```json
+{ "name": "Français", "format": "fr-FR", "texts": { "control.addPrinter": "Ajouter une imprimante" } }
+```
+
+`name` is the Language in itself, `format` how times and numbers are written (a BCP 47 code), and `texts` the translations, keyed like `en.json`, the complete reference. To add a Language, copy `en.json`, translate what you can and open a pull request: the app lists every file in the folder, shows a missing text in English, and shows an incomplete Language in the menu with how much is translated (`Français · 65 %`). `{name}` in a text is filled in by the app; keep it as is.
+
 ### Camera (go2rtc)
 
 The camera is relayed inside the app by [go2rtc](https://github.com/AlexxIT/go2rtc) (`docs/adr/0002-camera-relayed-inside-the-app.md`). The app starts and stops go2rtc itself and writes its config (`go2rtc.yaml` next to the Printers' config file; it holds the access codes) from the configured Printers. Install go2rtc once:
@@ -28,7 +40,7 @@ Settings (environment variables):
 
 - `PORT`: port of the Control Page and Scenes (default `4242`)
 - `HOST`: address to listen on (default `127.0.0.1`); go2rtc's API listens on the same address
-- `CONFIG`: path of the config file holding the Printers (default `data/config.json`)
+- `CONFIG`: path of the config file holding the Printers and the Language (default `data/config.json`)
 - `GO2RTC`: path of the go2rtc binary (default `bin/go2rtc`, else `go2rtc` on the `PATH`)
 - `GO2RTC_PORT`: port of go2rtc's API, which the Scene uses for WebRTC signalling (default `1984`)
 - `GO2RTC_WEBRTC_PORT`: go2rtc's WebRTC media port (default `8555`)
@@ -41,8 +53,8 @@ Paste the Design Page URL for a Printer's current (or next) Print Job on the Con
 ## Tests
 
 ```sh
-npm test            # scenario tests against a fake Printer and a fake Design Page site
+npm test            # scenario tests against a fake Printer and a fake Design Page site, and page tests in headless Chromium
 npm run typecheck
 ```
 
-Tests start the real app in-process against a fake Printer (an in-process TLS MQTT broker speaking the Bambu LAN protocol, `test/support/fake-printer.ts`), a fake Design Page site serving MakerWorld responses recorded from the real site (`test/support/fake-design-page-site.ts`, `test/fixtures/makerworld/`) and a fake clock. They drive only the Control Page API and the fake Printer, and assert on the Scene state stream (`test/support/test-app.ts`). Each test gets its own ports and a temp config dir, so tests run in parallel.
+Tests start the real app in-process against a fake Printer (an in-process TLS MQTT broker speaking the Bambu LAN protocol, `test/support/fake-printer.ts`), a fake Design Page site serving MakerWorld responses recorded from the real site (`test/support/fake-design-page-site.ts`, `test/fixtures/makerworld/`) and a fake clock. They drive only the Control Page API and the fake Printer, and assert on the Scene state stream (`test/support/test-app.ts`). Each test gets its own ports and a temp config dir, so tests run in parallel. The Language tests also open the real pages in headless Chromium through Playwright (`test/language-pages.test.ts`); install its browser once with `npx playwright install chromium`.

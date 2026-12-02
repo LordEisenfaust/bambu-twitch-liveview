@@ -113,7 +113,7 @@ describe("MakerWorld Slideshow", () => {
     const control = app.controlStates();
     const failed = await control.waitFor((c) => (c.printers[0]!.designPage as any)?.fetch === "failed");
     const page = failed.printers[0]!.designPage as any;
-    expect(page.error).toMatch(/403/);
+    expect(page.error).toMatchObject({ code: "error.designPageFetchFailed", params: { detail: expect.stringMatching(/403/) } });
     expect(page.title).toBeNull();
     expect(site.requests).toEqual(["/api/v1/design-service/design/1400373", "/en/models/1400373"]);
     const state = scene.latest;

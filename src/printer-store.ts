@@ -1,4 +1,4 @@
-// The Printers the streamer set up, kept in a local JSON config file.
+// The Printers the streamer set up and the chosen Language, kept in a local JSON config file.
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { FinishedPrintJob } from "./print-jobs.ts";
@@ -18,11 +18,14 @@ interface ConfigFile {
   printers: PrinterConfig[];
   /** The last finished Print Job per Printer id, for the idle card. */
   lastFinishedPrintJobs?: Record<string, FinishedPrintJob>;
+  /** The chosen Language's code; absent until the streamer chooses one. */
+  language?: string;
 }
 
 export class PrinterStore {
   private printers: PrinterConfig[] = [];
   private lastFinishedPrintJobs: Record<string, FinishedPrintJob> = {};
+  private chosenLanguage: string | null = null;
   private readonly path: string;
   private saving: Promise<void> = Promise.resolve();
 
@@ -36,6 +39,7 @@ export class PrinterStore {
       const file = JSON.parse(await readFile(path, "utf8")) as Partial<ConfigFile>;
       store.printers = file.printers ?? [];
       store.lastFinishedPrintJobs = file.lastFinishedPrintJobs ?? {};
+      store.chosenLanguage = typeof file.language === "string" ? file.language : null;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
@@ -85,6 +89,16 @@ export class PrinterStore {
     await this.save();
   }
 
+  /** The chosen Language's code; null until the streamer chooses one. */
+  get language(): string | null {
+    return this.chosenLanguage;
+  }
+
+  async setLanguage(code: string): Promise<void> {
+    this.chosenLanguage = code;
+    await this.save();
+  }
+
   private uniqueId(name: string): string {
     const base = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "printer";
     let id = base;
@@ -100,7 +114,11 @@ export class PrinterStore {
   /** Writes the file; writes run one after another so they never interleave. */
   private save(): Promise<void> {
     const write = async () => {
-      const file: ConfigFile = { printers: this.printers, lastFinishedPrintJobs: this.lastFinishedPrintJobs };
+      const file: ConfigFile = {
+        printers: this.printers,
+        lastFinishedPrintJobs: this.lastFinishedPrintJobs,
+        ...(this.chosenLanguage ? { language: this.chosenLanguage } : {}),
+      };
       await mkdir(dirname(this.path), { recursive: true });
       const tmp = `${this.path}.tmp`;
       await writeFile(tmp, JSON.stringify(file, null, 2) + "\n", { mode: 0o600 });

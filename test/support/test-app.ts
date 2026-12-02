@@ -65,6 +65,8 @@ export interface TestAppOptions {
   go2rtcBinary?: string;
   /** The fake Design Page site standing in for MakerWorld; one of its own (blocking everything) unless given. */
   designPageSite?: FakeDesignPageSite;
+  /** The folder of Language files; the app's own by default. */
+  languagesDir?: string;
 }
 
 export interface TestApp {
@@ -90,6 +92,8 @@ export interface TestApp {
   removeDesignPage(printerId: string, target?: DesignPageTarget): Promise<Response>;
   /** Retries the failed Design Page fetch on the Control Page. */
   retryDesignPage(printerId: string): Promise<Response>;
+  /** Chooses the Language on the Control Page. */
+  setLanguage(code: string): Promise<Response>;
   sceneStates(printerId: string): EventStream<any>;
   controlStates(): EventStream<ControlState>;
   /** Stops the app; keeps the config dir for a restart. */
@@ -110,7 +114,14 @@ export interface NewPrinter {
 
 export interface ControlState {
   printers: ControlPrinter[];
-  cameraRelay: { status: string; error: string | null };
+  cameraRelay: { status: string; error: Message | null };
+  language: { current: string; available: Array<{ code: string; name: string; percent: number }> };
+}
+
+/** A message the server sends for the pages to translate. */
+export interface Message {
+  code: string;
+  params?: Record<string, string | number>;
 }
 
 export interface ControlPrinter {
@@ -120,7 +131,7 @@ export interface ControlPrinter {
   serial: string;
   sceneUrl: string;
   connection: string;
-  error: string | null;
+  error: Message | null;
   [key: string]: unknown;
 }
 
@@ -140,6 +151,7 @@ export async function startTestApp(options: TestAppOptions): Promise<TestApp> {
     printerFtpsPort: options.printerFtpsPort ?? 1,
     printerReconnectMs: 1000,
     makerWorldUrl: designPageSite.url,
+    ...(options.languagesDir ? { languagesDir: options.languagesDir } : {}),
     cameraRelay: {
       binary: options.go2rtcBinary ?? join(configDir, "no-go2rtc-here"),
       configPath: join(configDir, "go2rtc.yaml"),
@@ -200,6 +212,13 @@ export async function startTestApp(options: TestAppOptions): Promise<TestApp> {
     },
     retryDesignPage(printerId) {
       return fetch(`${app.url}/api/printers/${printerId}/design-page/retry`, { method: "POST" });
+    },
+    setLanguage(code) {
+      return fetch(`${app.url}/api/language`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ code }),
+      });
     },
     sceneStates(printerId) {
       const stream = new EventStream<any>(`${app.url}/api/scenes/${printerId}/events`);

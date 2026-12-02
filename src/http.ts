@@ -1,10 +1,18 @@
 // Small HTTP helpers for the app's server: JSON in and out, the HTML pages,
-// and the errors that turn into a 400.
+// and the requests refused with a 400.
 import { readFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import type { Message } from "./message.ts";
 import type { NewPrinter } from "./printer-store.ts";
 
-export class BadRequest extends Error {}
+/** A request the app refuses with a 400, and the message the Control Page shows for it. */
+export class BadRequest extends Error {
+  readonly reason: Message;
+  constructor(reason: Message) {
+    super(reason.code);
+    this.reason = reason;
+  }
+}
 
 export async function page(res: ServerResponse, file: string): Promise<void> {
   const html = await readFile(new URL(`./pages/${file}`, import.meta.url), "utf8");
@@ -35,15 +43,20 @@ export async function readJson(req: IncomingMessage): Promise<unknown> {
   return JSON.parse(body || "{}");
 }
 
-/** The Control Page's names for the Printer settings, for error messages. */
-const FIELD_NAMES = { name: "Name", ip: "IP-Adresse", serial: "Seriennummer", accessCode: "LAN-Zugangscode" };
+/** The message for each missing Printer setting. */
+const MISSING_FIELD: Record<keyof NewPrinter, string> = {
+  name: "error.missingField.name",
+  ip: "error.missingField.ip",
+  serial: "error.missingField.serial",
+  accessCode: "error.missingField.accessCode",
+};
 
 /** The Printer settings in a Control Page form; throws BadRequest for a missing field. */
 export function parseNewPrinter(body: unknown): NewPrinter {
   const b = body as Record<string, unknown>;
-  const field = (key: keyof typeof FIELD_NAMES) => {
+  const field = (key: keyof NewPrinter) => {
     const value = typeof b?.[key] === "string" ? (b[key] as string).trim() : "";
-    if (!value) throw new BadRequest(`${FIELD_NAMES[key]} fehlt.`);
+    if (!value) throw new BadRequest({ code: MISSING_FIELD[key] });
     return value;
   };
   return { name: field("name"), ip: field("ip"), serial: field("serial"), accessCode: field("accessCode") };

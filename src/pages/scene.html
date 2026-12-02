@@ -1,10 +1,10 @@
 <!doctype html>
 <!--
   The Scene: one Printer's 1920x1080 page, added to OBS as a Browser Source.
-  Layout "A, Sidebar": camera on the left, the column on the right. On-stream text is German.
+  Layout "A, Sidebar": camera on the left, the column on the right. Text is in the chosen Language.
   It only renders the Scene state pushed by the server; EventSource reconnects by itself.
 -->
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Scene</title>
@@ -128,7 +128,7 @@
 </svg>
 <div id="stage">
   <div class="camera">
-    <div class="camera-empty"><svg class="icon"><use href="#i-camera-off"/></svg>Kamera nicht verbunden</div>
+    <div class="camera-empty"><svg class="icon"><use href="#i-camera-off"/></svg><span data-text="scene.cameraNotConnected"></span></div>
     <video id="camera" autoplay muted playsinline></video>
   </div>
   <div id="state-card" class="state-card" hidden>
@@ -144,41 +144,58 @@
       <div class="percent"><span id="percent">–</span><small>%</small></div>
       <div class="bar"><div id="bar"></div></div>
       <div class="when">
-        <div><div class="key">Fertig um</div><div id="finish" class="value finish">–</div></div>
-        <div><div class="key">Noch</div><div id="remaining" class="value">–</div></div>
+        <div><div class="key" data-text="scene.finishAt"></div><div id="finish" class="value finish">–</div></div>
+        <div><div class="key" data-text="scene.remaining"></div><div id="remaining" class="value">–</div></div>
       </div>
       <div class="facts">
-        <div><div class="key">Schicht</div><div id="layer" class="value">–</div></div>
-        <div><div class="key">Düse</div><div id="nozzle" class="value">–</div></div>
-        <div><div class="key">Bett</div><div id="bed" class="value">–</div></div>
+        <div><div class="key" data-text="scene.layer"></div><div id="layer" class="value">–</div></div>
+        <div><div class="key" data-text="scene.nozzle"></div><div id="nozzle" class="value">–</div></div>
+        <div><div class="key" data-text="scene.bed"></div><div id="bed" class="value">–</div></div>
       </div>
     </div>
     <div class="platter middle">
       <div id="print-job-panel" class="print-job-panel"><img id="plate-preview" class="plate-preview" alt="" hidden><div id="print-job" class="print-job"></div></div>
       <div id="slides" class="slides" hidden></div>
     </div>
-    <div id="qr" class="platter qr" hidden><div id="qr-code" class="qr-code"></div><div><div class="qr-title">Zum Design</div><div class="qr-hint">Mit dem Handy scannen</div><div id="short-url" class="short-url"></div></div></div>
+    <div id="qr" class="platter qr" hidden><div id="qr-code" class="qr-code"></div><div><div class="qr-title" data-text="scene.qrTitle"></div><div class="qr-hint" data-text="scene.qrHint"></div><div id="short-url" class="short-url"></div></div></div>
   </div>
   <div id="removed"></div>
 </div>
 <script>
   const id = decodeURIComponent(location.pathname.split("/").pop());
   const $ = (sel) => document.getElementById(sel);
-  const unit = (u) => `<small>${u}</small>`;
-  const deg = (t) => `${Math.round(t.current)}°`;
-  const duration = (min) => (min >= 60 ? `${Math.floor(min / 60)}${unit(" h ")}${min % 60}${unit(" min")}` : `${min}${unit(" min")}`);
-  const clock = (iso) => new Date(iso).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+  // Texts, times and numbers follow the chosen Language (ADR 0003); `{name}` in a text is filled from params.
+  let language = null; // { code, name, format, texts }
+  const languageFiles = new Map();
+  const t = (key, params = {}) => (language?.texts[key] ?? key).replace(/\{(\w+)\}/g, (m, name) => (name in params ? String(params[name]) : m));
+  async function useLanguage(code) {
+    if (language?.code === code) return false;
+    if (!languageFiles.has(code)) languageFiles.set(code, await (await fetch(`/api/languages/${encodeURIComponent(code)}`)).json());
+    language = languageFiles.get(code);
+    document.documentElement.lang = code;
+    for (const el of document.querySelectorAll("[data-text]")) el.textContent = t(el.dataset.text);
+    return true;
+  }
+
+  const unit = (u) => `<small>${esc(u)}</small>`;
+  const deg = (temp) => `${Math.round(temp.current)}°`;
+  const duration = (min) => (min >= 60
+    ? `${Math.floor(min / 60)}${unit(` ${t("scene.hours")} `)}${min % 60}${unit(` ${t("scene.minutes")}`)}`
+    : `${min}${unit(` ${t("scene.minutes")}`)}`);
+  const clock = (iso) => new Date(iso).toLocaleTimeString(language.format, { hour: "2-digit", minute: "2-digit" });
   const icon = (name) => `<svg class="icon"><use href="#i-${name}"/></svg>`;
 
   // State words and colours; every colour comes with a word (and on the cards an icon).
   const STATES = {
-    printing: ["Druckt", "--live", "printer"],
-    paused: ["Pausiert", "--paused", "pause"],
-    failed: ["Fehlgeschlagen", "--failed", "x"],
-    done: ["Fertig", "--done", "check"],
-    idle: ["Bereit", "--offline", "printer"],
-    offline: ["Offline", "--offline", "offline"],
-    connecting: ["Verbindet …", "--offline", "offline"],
+    printing: ["scene.status.printing", "--live", "printer"],
+    paused: ["scene.status.paused", "--paused", "pause"],
+    failed: ["scene.status.failed", "--failed", "x"],
+    done: ["scene.status.done", "--done", "check"],
+    idle: ["scene.status.idle", "--offline", "printer"],
+    offline: ["scene.status.offline", "--offline", "offline"],
+    connecting: ["scene.status.connecting", "--offline", "offline"],
   };
 
   function render(state) {
@@ -203,12 +220,12 @@
   function renderEmptyProgress(state) {
     const last = state.lastFinishedPrintJob?.name;
     const texts = {
-      done: ["Druck abgeschlossen", state.printJobName ?? ""],
-      idle: ["Bereit für den nächsten Druck", last ? `Zuletzt gedruckt: ${last}` : ""],
-      failed: ["Druck fehlgeschlagen", state.printJobName ?? ""],
-      paused: ["Druck pausiert", state.printJobName ?? ""],
-      offline: ["Keine Verbindung zum Drucker", "Die Werte kommen zurück, sobald er wieder erreichbar ist."],
-      connecting: ["Verbindung wird aufgebaut", ""],
+      done: [t("scene.printDone"), state.printJobName ?? ""],
+      idle: [t("scene.readyForNext"), last ? t("scene.lastPrinted", { name: last }) : ""],
+      failed: [t("scene.printFailed"), state.printJobName ?? ""],
+      paused: [t("scene.printPaused"), state.printJobName ?? ""],
+      offline: [t("scene.noConnection"), t("scene.noConnection.text")],
+      connecting: [t("scene.connecting"), ""],
     };
     const key = state.connection !== "online" ? state.connection : state.card ?? "idle";
     const [title, text] = texts[key] ?? texts.idle;
@@ -222,7 +239,7 @@
     const status = key && STATES[key];
     $("print-job-state").hidden = !status;
     if (!status) return $("progress").style.removeProperty("--status");
-    $("status-word").textContent = status[0];
+    $("status-word").textContent = t(status[0]);
     $("status-icon").setAttribute("href", `#i-${status[2]}`);
     $("progress").style.setProperty("--status", `var(${status[1]})`);
   }
@@ -241,20 +258,20 @@
   const SLIDE_MS = 6000;
   let shownSlides = null;
   let slideIndex = 0;
-  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-  const count = (n) => n.toLocaleString("de-DE");
+  const count = (n) => n.toLocaleString(language.format);
   function slideHtml(slide) {
     if (slide.type === "image") return `<img src="${esc(slide.url)}" alt="" referrerpolicy="no-referrer">`;
     if (slide.type === "title") {
-      return `<div><div class="slide-title">${esc(slide.title)}</div><div class="slide-designer">von ${esc(slide.designer)}</div><div class="slide-source">auf MakerWorld</div></div>`;
+      return `<div><div class="slide-title">${esc(slide.title)}</div><div class="slide-designer">${esc(t("scene.slide.by", { designer: slide.designer }))}</div><div class="slide-source">${esc(t("scene.slide.onMakerWorld"))}</div></div>`;
     }
-    const stat = (name, value, label) => `<div class="stat"><div class="stat-icon">${icon(name)}</div><div><div class="stat-value">${count(value)}</div><div class="stat-label">${label}</div></div></div>`;
-    return `<div class="stats">${stat("heart", slide.likes, "Likes")}${stat("download", slide.downloads, "Downloads")}${stat("make", slide.makes, "Mal gedruckt")}</div>`;
+    const stat = (name, value, label) => `<div class="stat"><div class="stat-icon">${icon(name)}</div><div><div class="stat-value">${count(value)}</div><div class="stat-label">${esc(label)}</div></div></div>`;
+    return `<div class="stats">${stat("heart", slide.likes, t("scene.stat.likes"))}${stat("download", slide.downloads, t("scene.stat.downloads"))}${stat("make", slide.makes, t("scene.stat.makes"))}</div>`;
   }
   function renderSlideshow(slideshow) {
     $("slides").hidden = !slideshow;
     $("print-job-panel").hidden = !!slideshow;
-    const key = slideshow ? JSON.stringify(slideshow.slides) : null;
+    // Rebuilt for a new Language too, since the title and stats slides carry text.
+    const key = slideshow ? JSON.stringify([language.code, slideshow.slides]) : null;
     if (key === shownSlides) return;
     shownSlides = key;
     slideIndex = 0;
@@ -286,11 +303,11 @@
     const last = state.lastFinishedPrintJob?.name;
     const name = state.printJobName;
     const cards = {
-      paused: ["pause", "Pausiert", name ?? ""],
-      failed: ["x", "Druck fehlgeschlagen", name ?? ""],
-      done: ["check", "Fertig!", name ? `${name} ist fertig gedruckt` : ""],
-      idle: ["printer", "Gerade kein Druck", last ? `Zuletzt gedruckt: ${last}` : ""],
-      offline: ["offline", "Drucker offline", "Verbindung wird wiederhergestellt …"],
+      paused: ["pause", t("scene.card.paused"), name ?? ""],
+      failed: ["x", t("scene.printFailed"), name ?? ""],
+      done: ["check", t("scene.card.done"), name ? t("scene.card.done.text", { name }) : ""],
+      idle: ["printer", t("scene.card.idle"), last ? t("scene.lastPrinted", { name: last }) : ""],
+      offline: ["offline", t("scene.card.offline"), t("scene.card.offline.text")],
     };
     const card = state.card && cards[state.card];
     $("state-card").hidden = !card;
@@ -370,20 +387,26 @@
   }, 1000);
 
   const events = new EventSource(`/api/scenes/${encodeURIComponent(id)}/events`);
+  // States are handled one after another, each in its Language, so a switch never renders half-translated.
+  let handled = Promise.resolve();
   events.onmessage = (e) => {
     const state = JSON.parse(e.data);
+    handled = handled.then(() => show(state)).catch((error) => console.error(error));
+  };
+  async function show(state) {
+    if (state.language) await useLanguage(state.language);
     if (state.removed) {
       // The Printer was removed on the Control Page: this Scene URL is gone for good.
       events.close();
       camera.stop();
       camera.target = null;
-      $("removed").textContent = `Drucker „${state.printer.name}“ wurde entfernt`;
+      $("removed").textContent = t("scene.printerRemoved", { name: state.printer.name });
       $("removed").style.display = "grid";
       return;
     }
     render(state);
     camera.show(state.camera);
-  };
+  }
 </script>
 </body>
 </html>
