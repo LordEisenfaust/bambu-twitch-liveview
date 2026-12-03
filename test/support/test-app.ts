@@ -1,6 +1,6 @@
 // Starts the real app in-process for a test: its own port, its own config file
 // in a temp dir, a fake clock, and the Printer MQTT port pointed at a fake
-// Printer, and the MakerWorld Design Page source pointed at a fake Design Page site. Tests talk to it only through the Control Page API and the
+// Printer, and the app's own Design Page sources plus any a test adds. Tests talk to it only through the Control Page API and the
 // Scene state stream.
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -8,7 +8,6 @@ import { join } from "node:path";
 import { startApp, type App } from "../../src/app.ts";
 import type { Clock } from "../../src/clock.ts";
 import { createServer, type AddressInfo } from "node:net";
-import { FakeDesignPageSite } from "./fake-design-page-site.ts";
 import type { DesignPageSource } from "../../src/design-page-sources.ts";
 import { MakerWorldSource } from "../../src/makerworld.ts";
 
@@ -65,9 +64,7 @@ export interface TestAppOptions {
   configDir?: string;
   /** The go2rtc binary to run; defaults to a path that doesn't exist (no camera relay). */
   go2rtcBinary?: string;
-  /** The fake Design Page site standing in for MakerWorld; one of its own (blocking everything) unless given. */
-  designPageSite?: FakeDesignPageSite;
-  /** Design Page sources for other sites, after the MakerWorld one. */
+  /** Design Page sources for other sites, after the app's own (MakerWorld, which doesn't fetch). */
   extraDesignPageSources?: DesignPageSource[];
   /** The folder of Language files; the app's own by default. */
   languagesDir?: string;
@@ -79,7 +76,6 @@ export interface TestApp {
   /** The port of go2rtc's API, which is also the Scene's camera relay port. */
   go2rtcApiPort: number;
   clock: FakeClock;
-  designPageSite: FakeDesignPageSite;
   addPrinter(printer: NewPrinter): Promise<{ id: string; sceneUrl: string }>;
   /** Edits a Printer; an empty or missing access code keeps the current one. Returns the HTTP status. */
   editPrinter(id: string, printer: Partial<NewPrinter>): Promise<number>;
@@ -145,7 +141,6 @@ export async function startTestApp(options: TestAppOptions): Promise<TestApp> {
   const configDir = options.configDir ?? (await mkdtemp(join(tmpdir(), "btl-test-")));
   const clock = options.clock ?? new FakeClock("2026-12-02T20:24:00Z");
   const streams: EventStream<unknown>[] = [];
-  const designPageSite = options.designPageSite ?? (await FakeDesignPageSite.start());
   // Test files run in parallel: each app gets its own go2rtc API port.
   const go2rtcApiPort = await freePort();
   const app: App = await startApp({
@@ -156,7 +151,7 @@ export async function startTestApp(options: TestAppOptions): Promise<TestApp> {
     printerMqttPort: options.printerMqttPort,
     printerFtpsPort: options.printerFtpsPort ?? 1,
     printerReconnectMs: 1000,
-    designPageSources: [new MakerWorldSource(designPageSite.url), ...(options.extraDesignPageSources ?? [])],
+    designPageSources: [new MakerWorldSource(), ...(options.extraDesignPageSources ?? [])],
     ...(options.languagesDir ? { languagesDir: options.languagesDir } : {}),
     cameraRelay: {
       binary: options.go2rtcBinary ?? join(configDir, "no-go2rtc-here"),
@@ -170,7 +165,6 @@ export async function startTestApp(options: TestAppOptions): Promise<TestApp> {
   const stop = async () => {
     for (const stream of streams) stream.close();
     await app.close();
-    if (!options.designPageSite) await designPageSite.stop();
   };
 
   return {
@@ -178,7 +172,6 @@ export async function startTestApp(options: TestAppOptions): Promise<TestApp> {
     configDir,
     go2rtcApiPort,
     clock,
-    designPageSite,
     async addPrinter(printer) {
       const res = await fetch(`${app.url}/api/printers`, {
         method: "POST",
