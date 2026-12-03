@@ -5,15 +5,26 @@
 import { message, MessageError } from "./message.ts";
 import QRCode from "qrcode";
 
+/**
+ * The kinds of stats a site may count about a Design. One closed set for all
+ * sites: a kind is added here, with its Language text and its icon in the
+ * Scene page, when a Design Page source first needs it.
+ */
+export type StatKind = "likes" | "downloads" | "makes";
+
+export interface Stat {
+  kind: StatKind;
+  count: number;
+}
+
 /** What a Design Page source fetches about a Design. */
 export interface Design {
   title: string;
   designer: string;
   /** Image URLs on the site, cover first. */
   images: string[];
-  likes: number;
-  downloads: number;
-  makes: number;
+  /** The stats the site counts, in the order its source gives them; may be empty. */
+  stats: Stat[];
 }
 
 /** A Design Page attached to a Print Job, as kept and persisted. */
@@ -31,8 +42,8 @@ export interface DesignPageView {
 /** One slide of the Slideshow, in the order the Scene cycles through them. */
 export type Slide =
   | { type: "image"; url: string }
-  | { type: "title"; title: string; designer: string }
-  | { type: "stats"; likes: number; downloads: number; makes: number };
+  | { type: "title"; title: string; designer: string; /** The site's name; null if no source handles it any more. */ site: string | null }
+  | { type: "stats"; stats: Stat[] };
 
 export interface Slideshow {
   slides: Slide[];
@@ -60,22 +71,42 @@ export function shortUrl(url: string): string {
   return `${u.host.replace(/^www\./, "")}${path}`;
 }
 
-export function designPageView(page: DesignPage | null): DesignPageView | null {
+/** The Design Page as the Scene shows it; its `shortUrl` is the on-stream URL its site's source gives (see DesignPageSources.siteOf). */
+export function designPageView(page: DesignPage | null, onAirUrl: string): DesignPageView | null {
   if (!page) return null;
-  return { status: page.status, url: page.url, shortUrl: shortUrl(page.url), qrSvg: qrSvg(page.url) };
+  return { status: page.status, url: page.url, shortUrl: onAirUrl, qrSvg: qrSvg(page.url) };
 }
 
-/** The Slideshow for a fetched Design Page: its images, then title + designer, then stats. Null otherwise. */
-export function slideshowOf(page: DesignPage | null): Slideshow | null {
+/**
+ * The Slideshow for a fetched Design Page: its images, then title + designer
+ * + site, then its stats (left out when it has none). Null unless fetched.
+ */
+export function slideshowOf(page: DesignPage | null, site: string | null): Slideshow | null {
   if (page?.status !== "fetched") return null;
   const { design } = page;
   return {
     slides: [
       ...design.images.map((url): Slide => ({ type: "image", url })),
-      { type: "title", title: design.title, designer: design.designer },
-      { type: "stats", likes: design.likes, downloads: design.downloads, makes: design.makes },
+      { type: "title", title: design.title, designer: design.designer, site },
+      ...(design.stats.length > 0 ? [{ type: "stats", stats: design.stats } as const] : []),
     ],
   };
+}
+
+/**
+ * A Design Page as read from the config file. Earlier versions of the app
+ * kept a Design's likes, downloads and makes as fields rather than a list of
+ * stats; they read as those stats, in that order.
+ */
+export function storedDesignPage(page: DesignPage | null | undefined): DesignPage | null {
+  if (!page) return null;
+  if (page.status !== "fetched" || Array.isArray(page.design.stats)) return page;
+  const old = page.design as unknown as Record<string, unknown>;
+  const { likes, downloads, makes, ...design } = old;
+  const stats = Object.entries({ likes, downloads, makes })
+    .filter(([, count]) => typeof count === "number")
+    .map(([kind, count]) => ({ kind: kind as StatKind, count: count as number }));
+  return { ...page, design: { ...(design as Omit<Design, "stats">), stats } };
 }
 
 const qrCache = new Map<string, string>();

@@ -4,7 +4,7 @@
 // on the Control Page show. The app keeps only what all Printers share.
 import type { Clock } from "./clock.ts";
 import { shortUrl, type DesignPage } from "./design-page.ts";
-import { DesignPageSources } from "./design-page-sources.ts";
+import { DesignPageSources, type DesignPageSource } from "./design-page-sources.ts";
 import { message, MessageError, type Message } from "./message.ts";
 import { platePreviewReader, type PlatePreviewReader } from "./plate-preview.ts";
 import { PrinterConnection, type Connection, type PrinterStatus } from "./printer-connection.ts";
@@ -24,8 +24,8 @@ export interface PrintersOptions {
   reconnectMs: number;
   /** How long the Done! card shows before the Scene turns to Printer idle. */
   doneMs: number;
-  /** MakerWorld's base URL; tests point it at a fake Design Page site. */
-  makerWorldUrl: string;
+  /** One source per site the app fetches Design Pages from. */
+  designPageSources: DesignPageSource[];
 }
 
 /** A Design Page as the Control Page shows it: what was fetched, or why the fetch failed. */
@@ -220,7 +220,11 @@ export class Printer {
   /** The shown Print Job as the Scene state takes it. */
   private shown(): ShownPrintJob {
     const { name, designPage, platePreview } = this.shownPrintJob();
-    return { name, designPage: designPage?.page ?? null, platePreview: this.previewUrl(platePreview) };
+    return {
+      name,
+      designPage: designPage && { page: designPage.page, ...this.shared.designPageSources.siteOf(designPage.page.url) },
+      platePreview: this.previewUrl(platePreview),
+    };
   }
 
   private connect(settings: PrinterConfig): PrinterConnection {
@@ -312,7 +316,7 @@ export class Printers {
     this.shared = {
       options,
       platePreviews: platePreviewReader({ port: options.ftpsPort }),
-      designPageSources: new DesignPageSources({ makerWorldUrl: options.makerWorldUrl }),
+      designPageSources: new DesignPageSources(options.designPageSources),
     };
     this.onChange = onChange;
   }

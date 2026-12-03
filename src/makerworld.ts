@@ -20,6 +20,7 @@ const HEADERS = {
 };
 
 export class MakerWorldSource implements DesignPageSource {
+  readonly site = "MakerWorld";
   private readonly baseUrl: string;
 
   constructor(baseUrl: string) {
@@ -30,8 +31,13 @@ export class MakerWorldSource implements DesignPageSource {
     return /^(www\.)?makerworld\.com$/i.test(url.hostname) && DESIGN_PATH.test(url.pathname);
   }
 
+  /** Without the language segment or the slug: "makerworld.com/en/models/1400373-dragon" reads "makerworld.com/models/1400373". */
+  onAirUrl(url: URL): string {
+    return `${url.hostname.replace(/^www\./i, "")}/models/${designId(url)}`;
+  }
+
   async fetch(url: URL): Promise<Design> {
-    const id = url.pathname.match(DESIGN_PATH)![1]!;
+    const id = designId(url);
     let endpoint: string | Message;
     try {
       return parseDesign(await this.get(`/api/v1/design-service/design/${id}`, "application/json", (body) => JSON.parse(body)));
@@ -62,6 +68,10 @@ export class MakerWorldSource implements DesignPageSource {
   }
 }
 
+function designId(url: URL): string {
+  return url.pathname.match(DESIGN_PATH)![1]!;
+}
+
 function nextDataDesign(html: string): unknown {
   const m = html.match(/<script[^>]*\bid="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
   if (!m) throw new MessageError(message("error.noNextData"));
@@ -80,9 +90,11 @@ function parseDesign(raw: unknown): Design {
     title: d.title,
     designer: typeof d.designCreator?.name === "string" ? d.designCreator.name : "",
     images: [...new Set(images)],
-    likes: count(d.likeCount),
-    downloads: count(d.downloadCount),
-    makes: count(d.printCount),
+    stats: [
+      { kind: "likes", count: count(d.likeCount) },
+      { kind: "downloads", count: count(d.downloadCount) },
+      { kind: "makes", count: count(d.printCount) },
+    ],
   };
 }
 

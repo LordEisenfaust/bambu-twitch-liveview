@@ -4,7 +4,10 @@ import { startTestApp, type EventStream, type TestApp } from "./support/test-app
 
 const X1C = { name: "X1C", ip: "127.0.0.1", serial: "00M09A350100123", accessCode: "31415926" };
 const BENCHY = "https://makerworld.com/en/models/123456?from=search#profileId-789";
+/** The short URL as the Control Page shows it: what was pasted, without scheme, query or fragment. */
 const BENCHY_SHORT = "makerworld.com/en/models/123456";
+/** The short URL as the Scene shows it on stream: MakerWorld's, without the language segment. */
+const BENCHY_ON_AIR = "makerworld.com/models/123456";
 
 describe("Design Page link and QR code", () => {
   let printer: FakePrinter;
@@ -37,7 +40,7 @@ describe("Design Page link and QR code", () => {
 
     expect(res.status).toBe(200);
     const state = await scene.waitFor((s) => !!s.designPage);
-    expect(state.designPage).toMatchObject({ status: "link-only", url: BENCHY, shortUrl: BENCHY_SHORT });
+    expect(state.designPage).toMatchObject({ status: "link-only", url: BENCHY, shortUrl: BENCHY_ON_AIR });
     expect(state.designPage.qrSvg).toMatch(/^<svg[\s\S]*<\/svg>$/);
     const [control] = await app.listPrinters();
     expect(control!.designPage).toMatchObject({ url: BENCHY, shortUrl: BENCHY_SHORT });
@@ -55,7 +58,7 @@ describe("Design Page link and QR code", () => {
     expect(scene.latest.designPage).toBeNull();
 
     const printing = await startPrintJob(scene, "benchy");
-    expect(printing.designPage).toMatchObject({ url: BENCHY, shortUrl: BENCHY_SHORT });
+    expect(printing.designPage).toMatchObject({ url: BENCHY, shortUrl: BENCHY_ON_AIR });
     const [attached] = await app.listPrinters();
     expect(attached!.designPage).toMatchObject({ url: BENCHY });
     expect(attached!.nextDesignPage).toBeNull();
@@ -224,6 +227,8 @@ describe("Design Page link and QR code", () => {
   it.each([
     ["https://www.thingiverse.com/thing:763622", "thingiverse.com/thing:763622"],
     ["http://example.org/my/design/", "example.org/my/design"],
+    // No source handles Printables (yet): its URL shows as it is, slug included.
+    ["https://www.printables.com/model/3161-cube", "printables.com/model/3161-cube"],
   ])("any site's URL (%s) gets a QR code and short URL", async (url, short) => {
     const { id, scene } = await onlineScene();
     await startPrintJob(scene, "benchy");
@@ -270,7 +275,7 @@ describe("Design Page link and QR code", () => {
     await printer.report({ gcode_state: "FINISH", mc_percent: 100 });
 
     const done = await scene.waitFor((s) => s.card === "done");
-    expect(done.designPage).toMatchObject({ url: BENCHY, shortUrl: BENCHY_SHORT });
+    expect(done.designPage).toMatchObject({ url: BENCHY, shortUrl: BENCHY_ON_AIR });
     expect(done.lastFinishedPrintJob.designPage).toEqual({ status: "link-only", url: BENCHY });
     app.clock.advance(120_000);
     const idle = await scene.waitFor((s) => s.card === "idle");
@@ -279,7 +284,7 @@ describe("Design Page link and QR code", () => {
 
     app = await startTestApp({ printerMqttPort: printer.port, configDir: app.configDir });
     const restarted = await app.sceneStates(id).waitFor((s) => s.card === "idle");
-    expect(restarted.designPage).toMatchObject({ url: BENCHY, shortUrl: BENCHY_SHORT });
+    expect(restarted.designPage).toMatchObject({ url: BENCHY, shortUrl: BENCHY_ON_AIR });
     expect(restarted.lastFinishedPrintJob).toMatchObject({ name: "benchy", designPage: { url: BENCHY } });
   });
 

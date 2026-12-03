@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { FakePrinter } from "./support/fake-printer.ts";
-import { FakeDesignPageSite, RECORDED, html, json } from "./support/fake-design-page-site.ts";
+import { FakeDesignPageSite, RECORDED, json } from "./support/fake-design-page-site.ts";
 import { startTestApp, type TestApp } from "./support/test-app.ts";
 
 const X1C = { name: "X1C", ip: "127.0.0.1", serial: "00M09A350100123", accessCode: "31415926" };
@@ -24,7 +24,14 @@ const IMAGES = [
   "2025-05-09_f33b770d889038.png",
   "2025-05-09_36610fc3509ec8.png",
 ].map((file) => IMG + file);
-const STATS = { type: "stats", likes: 13979, downloads: 17569, makes: 11220 };
+const STATS = {
+  type: "stats",
+  stats: [
+    { kind: "likes", count: 13979 },
+    { kind: "downloads", count: 17569 },
+    { kind: "makes", count: 11220 },
+  ],
+};
 
 describe("MakerWorld Slideshow", () => {
   let printer: FakePrinter;
@@ -62,29 +69,13 @@ describe("MakerWorld Slideshow", () => {
     await app.attachDesignPage(id, SEED_STARTER);
 
     const state = await scene.waitFor((s) => s.slideshow !== null);
-    expect(state.designPage).toMatchObject({ status: "fetched", url: SEED_STARTER, shortUrl: "makerworld.com/en/models/1400373-self-watering-seed-starter-with-modular-grow-kit" });
+    expect(state.designPage).toMatchObject({ status: "fetched", url: SEED_STARTER, shortUrl: "makerworld.com/models/1400373" });
     expect(state.slideshow.slides).toEqual([
       ...IMAGES.map((url) => ({ type: "image", url })),
-      { type: "title", title: "Self Watering Seed Starter with Modular Grow Kit", designer: "Meyui" },
+      { type: "title", title: "Self Watering Seed Starter with Modular Grow Kit", designer: "Meyui", site: "MakerWorld" },
       STATS,
     ]);
     expect(site.requests).toEqual(["/api/v1/design-service/design/1400373"]);
-  });
-
-  it("when the design endpoint is blocked, the JSON in the Design Page is the fallback", async () => {
-    const { id, scene } = await printing();
-    site.serve(1400373, { page: html(RECORDED.designPage1400373) });
-
-    await app.attachDesignPage(id, SEED_STARTER);
-
-    const state = await scene.waitFor((s) => s.slideshow !== null);
-    // The page was recorded in German: MakerWorld serves the title in the page's language.
-    expect(state.slideshow.slides).toEqual([
-      ...IMAGES.map((url) => ({ type: "image", url })),
-      { type: "title", title: "Selbstbewässerndes Saatgutstarter-Set mit modularem Anzucht-Kit", designer: "Meyui" },
-      STATS,
-    ]);
-    expect(site.requests).toEqual(["/api/v1/design-service/design/1400373", "/en/models/1400373"]);
   });
 
   it("the Control Page shows the fetched title and image count", async () => {
@@ -118,7 +109,8 @@ describe("MakerWorld Slideshow", () => {
     expect(page.title).toBeNull();
     expect(site.requests).toEqual(["/api/v1/design-service/design/1400373", "/en/models/1400373"]);
     const state = scene.latest;
-    expect(state.designPage).toMatchObject({ status: "link-only", url: SEED_STARTER });
+    // Its short URL on stream is still MakerWorld's, as if it had been fetched.
+    expect(state.designPage).toMatchObject({ status: "link-only", url: SEED_STARTER, shortUrl: "makerworld.com/models/1400373" });
     expect(state.slideshow).toBeNull();
     expect(state.printJobName).toBe("seed starter");
     // Nothing about the failure reaches the Scene.

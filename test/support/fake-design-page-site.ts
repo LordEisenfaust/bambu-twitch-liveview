@@ -1,6 +1,6 @@
 // A fake Design Page site: a local HTTP server standing in for makerworld.com,
 // serving responses recorded from the real site (test/fixtures/makerworld).
-// The app's MakerWorld base URL points at it. Each Design answers with a
+// The MakerWorld Design Page source is pointed at it. Each Design answers with a
 // recorded design endpoint response or Design Page, or is blocked the way
 // Cloudflare blocks automated requests (403 with a challenge page).
 import { readFileSync } from "node:fs";

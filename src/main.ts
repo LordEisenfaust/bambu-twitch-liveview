@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { startApp } from "./app.ts";
 import { systemClock } from "./clock.ts";
+import { MakerWorldSource } from "./makerworld.ts";
 
 const configPath = process.env.CONFIG ?? fileURLToPath(new URL("../data/config.json", import.meta.url));
 
@@ -22,7 +23,8 @@ const app = await startApp({
   printerMqttPort: 8883,
   printerFtpsPort: 990,
   printerReconnectMs: 1000,
-  makerWorldUrl: process.env.MAKERWORLD_URL ?? "https://makerworld.com",
+  // One source per Design Page site; each site's base URL can be pointed elsewhere, e.g. at a mirror.
+  designPageSources: [new MakerWorldSource(process.env.MAKERWORLD_URL ?? "https://makerworld.com")],
   cameraRelay: {
     binary: go2rtcBinary(),
     configPath: join(dirname(configPath), "go2rtc.yaml"),
