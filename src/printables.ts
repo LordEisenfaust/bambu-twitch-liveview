@@ -22,7 +22,8 @@ const DESIGN_QUERY = `query PrintablesDesign($id: ID!) {
   }
 }`;
 
-interface PrintablesPrint {
+/** A Design as the Printables API answers the query (Printables calls it a "print"). */
+export interface PrintablesDesign {
   name: string;
   user: { publicUsername: string };
   likesCount: number;
@@ -72,23 +73,39 @@ export class PrintablesSource implements DesignPageSource {
       throw new MessageError(message("error.designPageSiteUnreachable", { site: this.site, detail: cause?.message ?? (error as Error).message }));
     }
     if (!res.ok) throw new MessageError(message("error.designPageFetchFailed", { detail: `HTTP ${res.status}` }));
-    const { data, errors } = (await res.json()) as { data?: { print: PrintablesPrint | null }; errors?: Array<{ message: string }> };
-    if (errors?.length || !data) {
-      const detail = errors?.map((error) => error.message).join("; ") || "no data";
-      throw new MessageError(message("error.designPageFetchFailed", { detail }));
-    }
+    const unreadable = new MessageError(message("error.designPageUnreadableAnswer", { site: this.site }));
+    const answer = (await res.json().catch(() => {
+      throw unreadable;
+    })) as { data?: { print: PrintablesDesign | null }; errors?: Array<{ message: string }> } | null;
+    // Printables' own reasons are technical details: they pass through untranslated.
+    if (answer?.errors?.length) throw new MessageError(message("error.designPageFetchFailed", { detail: answer.errors.map((error) => error.message).join("; ") }));
+    if (!answer?.data) throw unreadable;
     // A Design that doesn't exist, or isn't public, still answers 200: with no print.
-    const print = data.print;
-    if (!print) throw new MessageError(message("error.printablesDesignNotFound"));
-    const files = [print.image, ...print.images].filter((image) => image !== null).map((image) => image.filePath);
+    const found = answer.data.print;
+    if (!found) throw new MessageError(message("error.designPageDesignNotFound", { site: this.site }));
+    try {
+      return this.design(found);
+    } catch {
+      throw unreadable;
+    }
+  }
+
+  /** The Design as the Slideshow shows it; throws if the answer lacks a field it needs. */
+  private design(found: PrintablesDesign): Design {
+    const imagePaths = [found.image, ...found.images].filter((image) => image !== null).map((image) => image.filePath);
+    const stats = { likes: found.likesCount, downloads: found.downloadCount, makes: found.makesCount };
+    if (typeof found.name !== "string" || typeof found.user.publicUsername !== "string" || imagePaths.some((path) => typeof path !== "string")) {
+      throw new Error("missing field");
+    }
+    if (Object.values(stats).some((count) => typeof count !== "number")) throw new Error("missing count");
     return {
-      title: print.name,
-      designer: print.user.publicUsername,
-      images: [...new Set(files)].map((file) => this.mediaUrl + file),
+      title: found.name,
+      designer: found.user.publicUsername,
+      images: [...new Set(imagePaths)].map((path) => this.mediaUrl + path),
       stats: [
-        { kind: "likes", count: print.likesCount },
-        { kind: "downloads", count: print.downloadCount },
-        { kind: "makes", count: print.makesCount },
+        { kind: "likes", count: stats.likes },
+        { kind: "downloads", count: stats.downloads },
+        { kind: "makes", count: stats.makes },
       ],
     };
   }

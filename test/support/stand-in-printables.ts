@@ -3,20 +3,10 @@
 // Printables. Point a PrintablesSource at `apiUrl` and `mediaUrl`.
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-
-/** A Design as the Printables API gives it (only the fields the app asks for). */
-export interface PrintablesPrint {
-  name: string;
-  user: { publicUsername: string };
-  likesCount: number;
-  downloadCount: number;
-  makesCount: number;
-  image: { filePath: string } | null;
-  images: Array<{ filePath: string }>;
-}
+import type { PrintablesDesign } from "../../src/printables.ts";
 
 /** What the stand-in answers for one Design id. Unset ids answer `print: null`, as Printables does. */
-export type PrintablesAnswer = PrintablesPrint | { status: number } | { errors: string[] };
+export type PrintablesAnswer = PrintablesDesign | { status: number } | { errors: string[] } | { body: string };
 
 export class StandInPrintables {
   /** Design ids asked for so far, in order. */
@@ -46,6 +36,10 @@ export class StandInPrintables {
       const id = String(variables?.id);
       standIn.requests.push(id);
       const answer = standIn.answers.get(id) ?? null;
+      if (answer && "body" in answer) {
+        res.writeHead(200, { "content-type": "application/json" }).end(answer.body);
+        return;
+      }
       if (answer && "status" in answer) {
         res.writeHead(answer.status).end("stand-in failure");
         return;
@@ -59,7 +53,7 @@ export class StandInPrintables {
     return standIn;
   }
 
-  /** Sets what asking for one Design id answers: the Design, an HTTP status, or GraphQL errors. */
+  /** Sets what asking for one Design id answers: the Design, an HTTP status, GraphQL errors, or a raw body. */
   serve(id: number, answer: PrintablesAnswer): void {
     this.answers.set(String(id), answer);
   }
@@ -71,7 +65,7 @@ export class StandInPrintables {
 }
 
 /** The 3D Benchy as Printables gave it on 2026-12-03 (two images, the cover first). */
-export const BENCHY: PrintablesPrint = {
+export const BENCHY: PrintablesDesign = {
   name: "3D BENCHY",
   user: { publicUsername: "Prusa Research" },
   likesCount: 23045,

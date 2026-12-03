@@ -37,11 +37,11 @@ describe("Printables Design Page source", () => {
 
   describe("fetching a Design", () => {
     let printables: StandInPrintables;
-    let fetching: PrintablesSource;
+    let standInSource: PrintablesSource;
 
     beforeEach(async () => {
       printables = await StandInPrintables.start();
-      fetching = new PrintablesSource({ apiUrl: printables.apiUrl, mediaUrl: printables.mediaUrl });
+      standInSource = new PrintablesSource({ apiUrl: printables.apiUrl, mediaUrl: printables.mediaUrl });
     });
 
     afterEach(async () => {
@@ -51,7 +51,7 @@ describe("Printables Design Page source", () => {
     it("gives its title, designer, images (cover first) and likes, downloads and makes", async () => {
       printables.serve(3161, BENCHY);
 
-      const design = await fetching.fetch(new URL("https://www.printables.com/model/3161-3d-benchy"));
+      const design = await standInSource.fetch(new URL("https://www.printables.com/model/3161-3d-benchy"));
 
       expect(printables.requests).toEqual(["3161"]);
       expect(design).toEqual({
@@ -67,8 +67,8 @@ describe("Printables Design Page source", () => {
     });
 
     /** Why fetching the Design with this id failed, as the Control Page shows it. */
-    async function whyFetching(id: number): Promise<unknown> {
-      const error = await fetching.fetch(new URL(`https://www.printables.com/model/${id}`)).then(
+    async function failureReason(id: number): Promise<unknown> {
+      const error = await standInSource.fetch(new URL(`https://www.printables.com/model/${id}`)).then(
         () => expect.unreachable("the fetch should have failed"),
         (error: unknown) => error,
       );
@@ -77,28 +77,38 @@ describe("Printables Design Page source", () => {
     }
 
     it("fails when Printables has no public Design with that id", async () => {
-      expect(await whyFetching(999999999)).toEqual({ code: "error.printablesDesignNotFound" });
+      expect(await failureReason(999999999)).toEqual({ code: "error.designPageDesignNotFound", params: { site: "Printables" } });
     });
 
     it("fails with the HTTP status when the API answers with an error", async () => {
       printables.serve(3161, { status: 503 });
 
-      expect(await whyFetching(3161)).toEqual({ code: "error.designPageFetchFailed", params: { detail: "HTTP 503" } });
+      expect(await failureReason(3161)).toEqual({ code: "error.designPageFetchFailed", params: { detail: "HTTP 503" } });
     });
 
     it("fails with Printables' own reason when the API answers with GraphQL errors", async () => {
       printables.serve(3161, { errors: ["Cannot query field 'likesCount' on type 'PrintType'."] });
 
-      expect(await whyFetching(3161)).toEqual({
+      expect(await failureReason(3161)).toEqual({
         code: "error.designPageFetchFailed",
         params: { detail: "Cannot query field 'likesCount' on type 'PrintType'." },
       });
     });
 
+    it.each([
+      ["isn't JSON", { body: "<html>maintenance</html>" }],
+      ["has a Design without a designer", { body: JSON.stringify({ data: { print: { ...BENCHY, user: null } } }) }],
+      ["has no data", { body: "{}" }],
+    ])("fails, naming Printables, when the answer %s", async (_, answer) => {
+      printables.serve(3161, answer);
+
+      expect(await failureReason(3161)).toEqual({ code: "error.designPageUnreadableAnswer", params: { site: "Printables" } });
+    });
+
     it("fails, naming Printables, when the API can't be reached", async () => {
       await printables.stop();
 
-      expect(await whyFetching(3161)).toEqual({
+      expect(await failureReason(3161)).toEqual({
         code: "error.designPageSiteUnreachable",
         params: { site: "Printables", detail: expect.any(String) },
       });

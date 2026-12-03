@@ -62,7 +62,7 @@ describe("Printables Design Pages", () => {
     await app.attachDesignPage(id, BENCHY_PAGE);
 
     const failed = await app.controlStates().waitFor((c) => (c.printers[0]!.designPage as any)?.fetch === "failed");
-    expect((failed.printers[0]!.designPage as any).error).toEqual({ code: "error.printablesDesignNotFound" });
+    expect((failed.printers[0]!.designPage as any).error).toEqual({ code: "error.designPageDesignNotFound", params: { site: "Printables" } });
     expect(scene.latest.designPage).toMatchObject({ status: "link-only", url: BENCHY_PAGE, shortUrl: "printables.com/model/3161" });
 
     printables.serve(3161, BENCHY);
