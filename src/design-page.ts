@@ -80,11 +80,12 @@ export function designPageView(page: DesignPage | null, onAirUrl: string): Desig
  */
 export function slideshowOf(page: DesignPage | null, site: string | null, platePreview: string | null): Slideshow | null {
   if (!page) return null;
-  const design: Slide[] =
-    page.status === "fetched"
-      ? [...page.design.images.map((url): Slide => ({ type: "image", url })), { type: "title", title: page.design.title, designer: page.design.designer, site }]
-      : [];
-  return { slides: [...design, { type: "qr" }, ...(platePreview ? [{ type: "plate-preview", url: platePreview } as const] : [])] };
+  const designSlides: Slide[] = [];
+  if (page.status === "fetched") {
+    const { images, title, designer } = page.design;
+    designSlides.push(...images.map((url): Slide => ({ type: "image", url })), { type: "title", title, designer, site });
+  }
+  return { slides: [...designSlides, { type: "qr" }, ...(platePreview ? [{ type: "plate-preview", url: platePreview } as const] : [])] };
 }
 
 /**

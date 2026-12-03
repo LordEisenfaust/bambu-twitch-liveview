@@ -60,9 +60,10 @@ describe("Plate preview fallback", () => {
     expect(await image(state.platePreview)).toEqual({ status: 200, type: "image/png", body: PLATE_1_PNG });
   });
 
-  it("a fetched Design Page → the Slideshow shows its images, title, QR code, then the Plate preview", async () => {
+  it("a fetched Design Page → the Slideshow shows its first 5 images, title, QR code, then the Plate preview", async () => {
     const site = new StandInDesignSite();
-    site.serve(1400373, { title: "Seed Starter", designer: "Meyui", images: ["https://img.test/cover.png", "https://img.test/2.png"] });
+    const images = Array.from({ length: 7 }, (_, i) => `https://img.test/${i + 1}.png`);
+    site.serve(1400373, { title: "Seed Starter", designer: "Meyui", images });
     const { id, scene } = await onlineScene(site);
     printer.files.set("/cache/benchy.gcode.3mf", zip({ "Metadata/plate_1.png": PLATE_1_PNG }));
     await printer.report({ gcode_state: "RUNNING", subtask_name: "benchy", mc_percent: 1 });
@@ -72,12 +73,29 @@ describe("Plate preview fallback", () => {
 
     const state = await scene.waitFor((s) => s.designPage?.status === "fetched");
     expect(state.slideshow.slides).toEqual([
-      { type: "image", url: "https://img.test/cover.png" },
-      { type: "image", url: "https://img.test/2.png" },
+      ...images.slice(0, 5).map((url) => ({ type: "image", url })),
       { type: "title", title: "Seed Starter", designer: "Meyui", site: STAND_IN_SITE },
       { type: "qr" },
       { type: "plate-preview", url: state.platePreview },
     ]);
+  });
+
+  it("a fetched Design Page's Plate preview read later joins the end of its Slideshow", async () => {
+    const site = new StandInDesignSite();
+    site.serve(1400373, { title: "Seed Starter", designer: "Meyui", images: ["https://img.test/cover.png"] });
+    const { id, scene } = await onlineScene(site);
+    const release = printer.holdDownloads();
+    printer.files.set("/cache/benchy.gcode.3mf", zip({ "Metadata/plate_1.png": PLATE_1_PNG }));
+    await printer.report({ gcode_state: "RUNNING", subtask_name: "benchy", mc_percent: 1 });
+    await scene.waitFor((s) => s.printJobName === "benchy");
+
+    await app.attachDesignPage(id, standInUrl(1400373));
+    const fetched = await scene.waitFor((s) => s.designPage?.status === "fetched");
+    expect(fetched.slideshow.slides.map((s: { type: string }) => s.type)).toEqual(["image", "title", "qr"]);
+
+    release();
+    const later = await scene.waitFor((s) => !!s.platePreview);
+    expect(later.slideshow.slides.at(-1)).toEqual({ type: "plate-preview", url: later.platePreview });
   });
 
   it("the preview is cropped to what's visible on the plate, plus a margin of about 5 %", async () => {

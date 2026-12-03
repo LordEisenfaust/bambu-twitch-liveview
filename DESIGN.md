@@ -233,7 +233,7 @@ A graphite-and-white palette with a single blue voice and four reserved state co
 ### Neutral
 - **Column Black** (`column`): the Scene's column and both pages' background; also the "Drucker wurde entfernt" takeover and the primary button's text.
 - **Field Black** (`field`): input grounds on the Control Page, a step darker than the platter so a field reads as a hole in it.
-- **Graphite Platter** (`platter`): the Scene's three panels and the Slideshow's slide ground; every section on the Control Page.
+- **Graphite Platter** (`platter`): the Scene's two panels (progress and middle) and the Slideshow's slide ground; every section on the Control Page.
 - **Raised Graphite** (`platter-raised`): tiles inside a platter: the Scene-URL tile, secondary and danger buttons. **Raised Hover** (`raised-hover`) is its hover step.
 - **Track Grey** (`track`): the empty bar track, the 2px hairline above the Scene's facts row, the 1px group rules and input borders on the Control Page. **Track Hover** (`field-border-hover`) is the input border on hover.
 - **Paper White** (`text`): all primary numbers and words; the primary button ground. **Pressed White** (`text-hover`) is that button on hover.
@@ -310,7 +310,7 @@ Flat and tonal at both scales. Platters separate from the column by lightness al
 Large continuous radii in a nested scale, inner always smaller than outer. Broadcast: state card 36px, platters 32px, QR tile 26px. UI: platters 18px, inputs, buttons and the Scene-URL tile 10px. Bars and bar fills are fully pill-shaped (99px) at both scales; the state icon is a full circle. Containers carry no borders. The only rules are track-coloured: the 2px divider above the Scene's facts row, and the Control Page's 1px group rules and 1px input outline.
 
 ### Icons
-Drawn inline SVG symbols in a per-page sprite on a 24×24 viewBox: 2px round-capped, round-joined strokes in `currentColor`, sized by `font-size` (1em box). Scene: `i-pause`, `i-x`, `i-check`, `i-printer`, `i-offline`, `i-camera-off`, `i-heart`, `i-download`, `i-make`; the pause symbol is two filled rounded bars. Control Page: `i-dot` (a filled 5-radius circle, the connected marker), `i-sync`, `i-offline`, `i-alert`, `i-camera-off`, at 15px beside 13px text. Shared symbols are drawn identically on both pages. No icon fonts, no emoji, no text glyphs as icons.
+Drawn inline SVG symbols in a per-page sprite on a 24×24 viewBox: 2px round-capped, round-joined strokes in `currentColor`, sized by `font-size` (1em box). Scene: `i-pause`, `i-x`, `i-check`, `i-printer`, `i-offline`, `i-camera-off`; the pause symbol is two filled rounded bars. Control Page: `i-dot` (a filled 5-radius circle, the connected marker), `i-sync`, `i-offline`, `i-alert`, `i-camera-off`, at 15px beside 13px text. Shared symbols are drawn identically on both pages. No icon fonts, no emoji, no text glyphs as icons.
 
 ## Components
 
@@ -390,7 +390,7 @@ Drawn inline SVG symbols in a per-page sprite on a 24×24 viewBox: 2px round-cap
 - **Do** keep red for errors, destructive actions and an unavailable camera relay; connecting and unreachable are grey.
 - **Do** set units at 0.62em, weight 500, muted, beside their number on the Scene.
 - **Do** keep every figure tabular and every word in the chosen Language, sentence case.
-- **Do** nest radii: card 36px > platter 32px > QR 22px > tile 20px on the Scene; platter 18px > control 10px on the Control Page.
+- **Do** nest radii: card 36px > platter 32px > QR 26px on the Scene; platter 18px > control 10px on the Control Page.
 - **Do** use the expo ease-out (`cubic-bezier(.16, 1, .3, 1)`) for entrances and value changes; UI state changes take 0.15s ease.
 - **Do** say why in words when numbers are missing, instead of showing dashes.
 - **Do** confirm destructive actions inline on the Control Page; never rely on a native dialog.

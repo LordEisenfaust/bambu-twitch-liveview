@@ -76,7 +76,6 @@ describe("The Scene's middle panel", () => {
     await expect.poll(() => shownSlide(page)).toBe("qr");
     expect(await page.locator(".slide.on .qr-code svg").isVisible()).toBe(true);
     expect(await page.locator(".slide.on .short-url").textContent()).toBe("makerworld.com/models/1400373");
-    expect(await page.locator("#qr").isVisible()).toBe(false);
     expect(await page.locator("#print-job-panel").isVisible()).toBe(false);
     await page.clock.runFor(8000);
     expect(await shownSlide(page)).toBe("qr");
@@ -107,7 +106,6 @@ describe("The Scene's middle panel", () => {
     expect(await shownSlide(page)).toBe("qr");
     expect(await page.locator(".slide").count()).toBe(1);
     expect(await page.locator("#print-job").isVisible()).toBe(false);
-    expect(await page.locator("#qr").isVisible()).toBe(false);
   });
 
   it("a fetched Design Page: its images and title, then its QR code as a slide; no QR card at the bottom", async () => {
