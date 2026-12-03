@@ -52,6 +52,7 @@ export class FakePrinter {
   readonly files = new Map<string, Buffer>();
   /** Every path a client asked to download over FTPS. */
   readonly downloads: string[] = [];
+  private held: Promise<void> | null = null;
 
   private constructor(options: FakePrinterOptions) {
     this.serial = options.serial ?? "00M00A000000001";
@@ -81,6 +82,16 @@ export class FakePrinter {
   async report(delta: PrintReport): Promise<void> {
     Object.assign(this.status, delta);
     await this.publish({ print: { command: "push_status", ...delta } });
+  }
+
+  /** Holds every FTPS download from now on until the returned function is called, like a slow Printer. */
+  holdDownloads(): () => void {
+    let release!: () => void;
+    this.held = new Promise((resolve) => (release = resolve));
+    return () => {
+      this.held = null;
+      release();
+    };
   }
 
   /** How many clients are connected to the Printer's broker right now. */
@@ -130,6 +141,7 @@ export class FakePrinter {
       accessCode: () => this.accessCode,
       files: this.files,
       downloads: this.downloads,
+      gate: () => this.held ?? Promise.resolve(),
     });
     await this.ftps.listen();
   }

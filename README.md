@@ -34,7 +34,7 @@ The camera is relayed inside the app by [go2rtc](https://github.com/AlexxIT/go2r
 
 Without go2rtc the app still runs; the Control Page says the camera relay is unavailable and the Scene shows no camera. On the Printer, enable "LAN Only Liveview" (Settings › Network); the camera is read from `rtsps://<ip>:322/streaming/live/1`.
 
-When there's no Slideshow, the Scene's middle panel shows the Plate preview: the slicer's image of what's on the plate being printed, cropped to what's visible so it fills the panel. The app reads it once per Print Job from the print file (`.3mf`) on the Printer over its local FTPS server (port 990, user `bblp`, LAN access code). The print file is only there when the Print Job was stored on the Printer's SD card (sent from Bambu Studio, it lands in `/cache`). If the app can't read it, the panel shows the Print Job name instead; the reason goes to the app's console.
+With no Design Page attached, the Scene's middle panel shows the Plate preview: the slicer's image of what's on the plate being printed, cropped to what's visible so it fills the panel. With a Link-only Design Page it is one of the two slides of its Slideshow (see below). The app reads it once per Print Job from the print file (`.3mf`) on the Printer over its local FTPS server (port 990, user `bblp`, LAN access code). The print file is only there when the Print Job was stored on the Printer's SD card (sent from Bambu Studio, it lands in `/cache`). If the app can't read it, the panel shows the Print Job name instead; the reason goes to the app's console.
 
 Settings (environment variables):
 
@@ -49,7 +49,9 @@ Settings (environment variables):
 
 Paste the Design Page URL for a Printer's current (or next) Print Job on the Control Page. Any link gets a QR code and short URL in the Scene. Each site's knowledge (which links are its Design Pages, its name, how its links read on stream, and how to fetch a Design from it, if the app can) lives in its own Design Page source, so another site is one more source. A Design Page from a site the app fetches from is fetched once when pasted, and the Scene's middle panel becomes the Slideshow: the Design's images, title + designer + the site's name, and the stats the site counts. If the fetch fails, the Design Page stays link only and the Control Page shows why with a Retry button; nothing about it is shown on stream.
 
-MakerWorld Design Pages (`makerworld.com/…/models/<id>`) stay link only: the Scene shows the QR code and `makerworld.com/models/<id>`, and the middle panel the Plate preview. MakerWorld has no public API and its Cloudflare blocks the app's requests, so the app doesn't fetch from it (see #3).
+A Link-only Design Page (one not fetched, or whose fetch failed) gets a Slideshow too, in place of the bottom QR card: the QR code with its short URL, as large as the panel allows, for 10 s, then the Plate preview for 6 s. Without a Plate preview the QR code stays on its own. While a fetch is still running the Design Page is link only, so the Scene switches to the fetched Slideshow, with the QR card back at the bottom, once it succeeds.
+
+MakerWorld Design Pages (`makerworld.com/…/models/<id>`) stay link only: the Scene's Slideshow takes turns between the QR code with `makerworld.com/models/<id>` and the Plate preview. MakerWorld has no public API and its Cloudflare blocks the app's requests, so the app doesn't fetch from it (see #3).
 
 ## Tests
 

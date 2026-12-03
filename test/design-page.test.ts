@@ -257,14 +257,15 @@ describe("Design Page link and QR code", () => {
     expect((await app.removeDesignPage("nope")).status).toBe(404);
   });
 
-  it("with a link-only Design Page there is no Slideshow; the middle panel has the Print Job name", async () => {
+  it("a link-only Design Page without a Plate preview has a Slideshow of its QR code alone", async () => {
     const { id, scene } = await onlineScene();
     await startPrintJob(scene, "benchy");
 
     await app.attachDesignPage(id, BENCHY);
 
     const state = await scene.waitFor((s) => !!s.designPage);
-    expect(state.slideshow).toBeNull();
+    expect(state.slideshow).toEqual({ slides: [{ type: "qr" }] });
+    expect(state.platePreview).toBeNull();
     expect(state.printJobName).toBe("benchy");
   });
 

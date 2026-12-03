@@ -21,6 +21,8 @@ const DESIGN: Design = {
   ],
 };
 const STATS = { type: "stats", stats: DESIGN.stats };
+// A Link-only Design Page's Slideshow when there is no Plate preview (these tests' Printer has no print file).
+const QR_ONLY = { slides: [{ type: "qr" }] };
 
 describe("Slideshow", () => {
   let printer: FakePrinter;
@@ -57,7 +59,7 @@ describe("Slideshow", () => {
 
     await app.attachDesignPage(id, SEED_STARTER);
 
-    const state = await scene.waitFor((s) => s.slideshow !== null);
+    const state = await scene.waitFor((s) => s.designPage?.status === "fetched");
     expect(state.designPage).toMatchObject({ status: "fetched", url: SEED_STARTER, shortUrl: "designs.test/1400373" });
     expect(state.slideshow.slides).toEqual([
       ...IMAGES.map((url) => ({ type: "image", url })),
@@ -90,7 +92,7 @@ describe("Slideshow", () => {
     const state = scene.latest;
     // Its short URL on stream is still the site's, as if it had been fetched.
     expect(state.designPage).toMatchObject({ status: "link-only", url: SEED_STARTER, shortUrl: "designs.test/1400373" });
-    expect(state.slideshow).toBeNull();
+    expect(state.slideshow).toEqual(QR_ONLY);
     expect(state.printJobName).toBe("seed starter");
     // Nothing about the failure reaches the Scene.
     expect(JSON.stringify(scene.events)).not.toMatch(/503|fail|error/i);
@@ -106,7 +108,7 @@ describe("Slideshow", () => {
     const res = await app.retryDesignPage(id);
 
     expect(res.status).toBe(200);
-    const state = await scene.waitFor((s) => s.slideshow !== null);
+    const state = await scene.waitFor((s) => s.designPage?.status === "fetched");
     expect(state.designPage).toMatchObject({ status: "fetched", url: SEED_STARTER });
     expect(state.slideshow.slides.at(-1)).toEqual(STATS);
     await fetchedOnControlPage();
@@ -129,7 +131,7 @@ describe("Slideshow", () => {
     site.serve(1400373, DESIGN);
     expect((await app.retryDesignPage(id)).status).toBe(200);
 
-    const idle = await scene.waitFor((s) => s.slideshow !== null);
+    const idle = await scene.waitFor((s) => s.designPage?.status === "fetched");
     expect(idle).toMatchObject({ card: "idle", printJobName: "seed starter", designPage: { status: "fetched", url: SEED_STARTER } });
   });
 
@@ -149,7 +151,7 @@ describe("Slideshow", () => {
     site.serve(1400373, DESIGN);
     expect((await app.retryDesignPage(id)).status).toBe(200);
 
-    expect((await restarted.waitFor((s) => s.slideshow !== null)).designPage).toMatchObject({ status: "fetched" });
+    expect((await restarted.waitFor((s) => s.designPage?.status === "fetched")).designPage).toMatchObject({ status: "fetched" });
   });
 
   it("Retry with nothing failed to retry is refused", async () => {
@@ -174,7 +176,7 @@ describe("Slideshow", () => {
 
     const state = await scene.waitFor((s) => !!s.designPage);
     expect(state.designPage).toMatchObject({ status: "link-only", url, shortUrl });
-    expect(state.slideshow).toBeNull();
+    expect(state.slideshow).toEqual(QR_ONLY);
     expect(await controlDesignPage()).toMatchObject({ url, fetch: "not-fetched", error: null });
     expect((await app.retryDesignPage(id)).status).toBe(409);
     expect(site.requests).toEqual([]);
@@ -205,7 +207,7 @@ describe("Slideshow", () => {
     const { id, scene } = await printing();
     site.serve(1400373, DESIGN);
     await app.attachDesignPage(id, SEED_STARTER);
-    await scene.waitFor((s) => s.slideshow !== null);
+    await scene.waitFor((s) => s.designPage?.status === "fetched");
 
     await printer.report({ gcode_state: "FINISH", mc_percent: 100 });
     const done = await scene.waitFor((s) => s.card === "done");
@@ -229,7 +231,7 @@ describe("Slideshow", () => {
     expect(site.requests).toEqual(["1400373"]);
 
     expect(scene.latest.designPage).toMatchObject({ status: "link-only", url: "https://example.org/other" });
-    expect(scene.latest.slideshow).toBeNull();
+    expect(scene.latest.slideshow).toEqual(QR_ONLY);
     expect(await controlDesignPage()).toMatchObject({ url: "https://example.org/other", fetch: "not-fetched" });
   });
 });

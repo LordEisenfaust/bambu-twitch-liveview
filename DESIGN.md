@@ -291,7 +291,7 @@ A graphite-and-white palette with a single blue voice and four reserved state co
 
 ## Layout
 
-**Scene.** A fixed 1920×1080 stage, no responsive behaviour. Camera at left 0, 1340×1080, video `object-fit: cover`. Column at left 1340, 580×1080, padded 24px, a vertical flex stack with 16px gaps: progress platter (content height), middle platter (flex 1, takes the remainder), QR platter (content height, hidden without a Design Page).
+**Scene.** A fixed 1920×1080 stage, no responsive behaviour. Camera at left 0, 1340×1080, video `object-fit: cover`. Column at left 1340, 580×1080, padded 24px, a vertical flex stack with 16px gaps: progress platter (content height), middle platter (flex 1, takes the remainder), QR platter (content height, hidden without a Design Page and for a Link-only Design Page, whose Slideshow carries the QR code).
 
 Inside the progress platter: head row (status left, Printer name right, ellipsised), percent, bar, then a two-column "when" grid (Fertig um / Noch, 20px gap, bottom-aligned) and a three-column facts grid (1.3fr 1fr 1fr, 20px gap) under a 2px Track Grey hairline. Vertical rhythm inside the platter runs at 18–26px steps.
 
@@ -342,11 +342,12 @@ Drawn inline SVG symbols in a per-page sprite on a 24×24 viewBox: 2px round-cap
 - **States:** Pausiert, Druck fehlgeschlagen, Fertig!, Gerade kein Druck, Drucker offline.
 
 ### Slideshow
-- Fills the middle platter. Slides cross-fade over 0.9s every 6 s. Image slides cover the platter and settle from 1.06 to 1.0 scale over 7s linear. Title slide: Title type, "von {designer}" at 26px/500, "auf MakerWorld" muted 22px. Stats slide: three stat tiles (64px Raised Graphite tile, 20px radius, 32px muted icon; Value number; 20px muted label: Likes, Downloads, Mal gedruckt).
+- Fills the middle platter. Slides cross-fade over 0.9s; each shows 6 s, the QR slide 10 s. A Link-only Design Page's Slideshow is the QR slide, then the Plate preview slide (looks exactly like the Plate preview alone: contained, padded 28px 30px 30px, no scale). Image slides cover the platter and settle from 1.06 to 1.0 scale over 7s linear. Title slide: Title type, "von {designer}" at 26px/500, "auf MakerWorld" muted 22px. Stats slide: three stat tiles (64px Raised Graphite tile, 20px radius, 32px muted icon; Value number; 20px muted label: Likes, Downloads, Mal gedruckt).
 
 ### QR Tile
 - **Character:** the one thing viewers can act on.
 - 236px white tile, 22px radius, 14px quiet zone, next to "Zum Design" (38px/700), "Mit dem Handy scannen" (21px muted) and the short URL (22px/500 Paper White, max two lines, breaks only after a slash, language segment and slug removed).
+- **QR slide** (Link-only Design Page): the same tile, title, hint and short URL stacked and centred in the middle platter; the tile grows to what the platter's height leaves (up to 400px, 26px radius, 18px quiet zone).
 
 ### Camera Placeholder
 - Under the video: a 64px camera-off icon at 1.5px stroke over "Kamera nicht verbunden", 28px/500 in Faint Grey, centred.

@@ -48,7 +48,7 @@ describe("Design Pages from any site", () => {
 
     await app.attachDesignPage(id, VASE);
 
-    const state = await scene.waitFor((s) => s.slideshow !== null);
+    const state = await scene.waitFor((s) => s.designPage?.status === "fetched");
     expect(state.designPage).toMatchObject({ status: "fetched", url: VASE, shortUrl: "models.example/d/42" });
     expect(state.slideshow.slides).toEqual([
       { type: "image", url: "https://img.example/1.png" },
@@ -63,7 +63,7 @@ describe("Design Pages from any site", () => {
 
     await app.attachDesignPage(id, VASE);
 
-    const state = await scene.waitFor((s) => s.slideshow !== null);
+    const state = await scene.waitFor((s) => s.designPage?.status === "fetched");
     expect(state.slideshow.slides.map((s: { type: string }) => s.type)).toEqual(["image", "title"]);
   });
 
