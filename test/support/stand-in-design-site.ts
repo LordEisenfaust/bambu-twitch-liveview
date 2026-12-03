@@ -1,8 +1,7 @@
 // A stand-in Design Page site the app fetches from, for tests: a made-up site
-// (designs.test) whose Design Page source answers from memory. The app has no
-// real site it fetches from yet (MakerWorld stays link only, see #3); this one
-// keeps the fetch, Retry and Slideshow scenarios covered until Printables or
-// Thingiverse arrives.
+// (designs.test) whose Design Page source answers from memory. It covers the
+// fetch, Retry and Slideshow scenarios for any site; what is particular to
+// Printables is tested against its own stand-in (stand-in-printables.ts).
 import type { Design } from "../../src/design-page.ts";
 import type { DesignPageSource } from "../../src/design-page-sources.ts";
 import { message, MessageError } from "../../src/message.ts";

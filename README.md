@@ -55,6 +55,8 @@ A Link-only Design Page (one not fetched, or whose fetch failed) gets a Slidesho
 
 MakerWorld Design Pages (`makerworld.com/…/models/<id>`) stay link only: the Scene's Slideshow takes turns between the QR code with `makerworld.com/models/<id>` and the Plate preview. MakerWorld has no public API and its Cloudflare blocks the app's requests, so the app doesn't fetch from it (see #3).
 
+Printables Design Pages (`printables.com/model/<id>`) are fetched from Printables' public GraphQL API (`api.printables.com/graphql/`, no login), never from the website itself, which sits behind Cloudflare. The Slideshow shows the Design's images (cover first, from `media.printables.com`), its title and designer, and its likes, downloads and makes; on stream the link reads `printables.com/model/<id>`. If Printables has no public Design with that number, or can't be reached, the Control Page says so with a Retry.
+
 ## Tests
 
 ```sh
@@ -62,4 +64,4 @@ npm test            # scenario tests against a fake Printer and a fake Design Pa
 npm run typecheck
 ```
 
-Tests start the real app in-process against a fake Printer (an in-process TLS MQTT broker speaking the Bambu LAN protocol, `test/support/fake-printer.ts`), a stand-in Design Page site the app fetches from (`test/support/stand-in-design-site.ts`) and a fake clock. They drive only the Control Page API and the fake Printer, and assert on the Scene state stream (`test/support/test-app.ts`). Each test gets its own ports and a temp config dir, so tests run in parallel. The Language tests also open the real pages in headless Chromium through Playwright (`test/language-pages.test.ts`); install its browser once with `npx playwright install chromium`.
+Tests start the real app in-process against a fake Printer (an in-process TLS MQTT broker speaking the Bambu LAN protocol, `test/support/fake-printer.ts`), a stand-in Design Page site the app fetches from (`test/support/stand-in-design-site.ts`), a stand-in for the Printables API (`test/support/stand-in-printables.ts`) and a fake clock. They drive only the Control Page API and the fake Printer, and assert on the Scene state stream (`test/support/test-app.ts`). Each test gets its own ports and a temp config dir, so tests run in parallel. The Language tests also open the real pages in headless Chromium through Playwright (`test/language-pages.test.ts`); install its browser once with `npx playwright install chromium`.

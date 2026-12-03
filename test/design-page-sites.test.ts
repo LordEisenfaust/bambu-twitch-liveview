@@ -13,7 +13,7 @@ import { startTestApp, type TestApp } from "./support/test-app.ts";
 const X1C = { name: "X1C", ip: "127.0.0.1", serial: "00M09A350100123", accessCode: "31415926" };
 const VASE = "https://models.example/designs/42-spiral-vase?ref=home";
 
-/** A Design Page source for a made-up site, standing in for the next real one (Printables, Thingiverse). */
+/** A Design Page source for a made-up site, standing in for any real one (Printables, Thingiverse). */
 function exampleSite(design: Design): DesignPageSource {
   return {
     site: "Example Models",

@@ -167,7 +167,7 @@ describe("Slideshow", () => {
 
   it.each([
     ["a MakerWorld Design Page", "https://makerworld.com/en/models/1400373-seed-starter", "makerworld.com/models/1400373"],
-    ["a site no source knows", "https://www.printables.com/model/3161-cube", "printables.com/model/3161-cube"],
+    ["a site no source knows", "https://cults3d.com/en/3d-model/art/cube", "cults3d.com/en/3d-model/art/cube"],
     ["a stand-in site URL that isn't a Design Page", "https://designs.test/about", "designs.test/about"],
   ])("%s is not fetched and stays link only, with no error or Retry", async (_, url, shortUrl) => {
     const { id, scene } = await printing();

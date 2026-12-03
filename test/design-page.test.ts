@@ -227,8 +227,8 @@ describe("Design Page link and QR code", () => {
   it.each([
     ["https://www.thingiverse.com/thing:763622", "thingiverse.com/thing:763622"],
     ["http://example.org/my/design/", "example.org/my/design"],
-    // No source handles Printables (yet): its URL shows as it is, slug included.
-    ["https://www.printables.com/model/3161-cube", "printables.com/model/3161-cube"],
+    // No source handles Cults: its URL shows as it is, slug included.
+    ["https://cults3d.com/en/3d-model/art/cube", "cults3d.com/en/3d-model/art/cube"],
   ])("any site's URL (%s) gets a QR code and short URL", async (url, short) => {
     const { id, scene } = await onlineScene();
     await startPrintJob(scene, "benchy");
