@@ -71,7 +71,7 @@ export function shortUrl(url: string): string {
   return `${u.host.replace(/^www\./, "")}${path}`;
 }
 
-/** The Design Page as the Scene shows it; `onAirUrl` is the short URL its site's source gives (see DesignPageSources.siteOf). */
+/** The Design Page as the Scene shows it; its `shortUrl` is the on-stream URL its site's source gives (see DesignPageSources.siteOf). */
 export function designPageView(page: DesignPage | null, onAirUrl: string): DesignPageView | null {
   if (!page) return null;
   return { status: page.status, url: page.url, shortUrl: onAirUrl, qrSvg: qrSvg(page.url) };
@@ -94,27 +94,19 @@ export function slideshowOf(page: DesignPage | null, site: string | null): Slide
 }
 
 /**
- * A Design Page as read from the config file. Versions before Design Page
- * sources named their stats saved MakerWorld's likes, downloads and makes as
- * fields; they read as those three stats, in that order.
+ * A Design Page as read from the config file. Earlier versions of the app
+ * kept a Design's likes, downloads and makes as fields rather than a list of
+ * stats; they read as those stats, in that order.
  */
 export function storedDesignPage(page: DesignPage | null | undefined): DesignPage | null {
   if (!page) return null;
   if (page.status !== "fetched" || Array.isArray(page.design.stats)) return page;
   const old = page.design as unknown as Record<string, unknown>;
   const { likes, downloads, makes, ...design } = old;
-  const count = (value: unknown) => (typeof value === "number" ? value : 0);
-  return {
-    ...page,
-    design: {
-      ...(design as Omit<Design, "stats">),
-      stats: [
-        { kind: "likes", count: count(likes) },
-        { kind: "downloads", count: count(downloads) },
-        { kind: "makes", count: count(makes) },
-      ],
-    },
-  };
+  const stats = Object.entries({ likes, downloads, makes })
+    .filter(([, count]) => typeof count === "number")
+    .map(([kind, count]) => ({ kind: kind as StatKind, count: count as number }));
+  return { ...page, design: { ...(design as Omit<Design, "stats">), stats } };
 }
 
 const qrCache = new Map<string, string>();

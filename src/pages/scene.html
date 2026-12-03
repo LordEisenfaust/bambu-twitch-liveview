@@ -266,8 +266,7 @@
     makes: ["make", "scene.stat.makes"],
   };
   function statHtml(stat) {
-    const [name, label] = STAT_KINDS[stat.kind] ?? [];
-    if (!name) return "";
+    const [name, label] = STAT_KINDS[stat.kind];
     return `<div class="stat"><div class="stat-icon">${icon(name)}</div><div><div class="stat-value">${count(stat.count)}</div><div class="stat-label">${esc(t(label))}</div></div></div>`;
   }
   function slideHtml(slide) {
@@ -277,7 +276,8 @@
       const site = slide.site ? `<div class="slide-source">${esc(t("scene.slide.onSite", { site: slide.site }))}</div>` : "";
       return `<div><div class="slide-title">${esc(slide.title)}</div><div class="slide-designer">${esc(t("scene.slide.by", { designer: slide.designer }))}</div>${site}</div>`;
     }
-    return `<div class="stats" style="--stats: ${slide.stats.length}">${slide.stats.map(statHtml).join("")}</div>`;
+    const stats = slide.stats.filter((stat) => STAT_KINDS[stat.kind]);
+    return `<div class="stats" style="--stats: ${stats.length}">${stats.map(statHtml).join("")}</div>`;
   }
   function renderSlideshow(slideshow) {
     $("slides").hidden = !slideshow;

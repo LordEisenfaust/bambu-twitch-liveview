@@ -37,7 +37,7 @@ describe("MakerWorld Design Page source", () => {
     ["https://www.makerworld.com/models/1400373?from=search", "makerworld.com/models/1400373"],
     ["https://makerworld.com/de-de/models/1400373-dragon", "makerworld.com/models/1400373"],
   ])("shows %s on stream as %s", (url, short) => {
-    expect(source.shortUrl(new URL(url))).toBe(short);
+    expect(source.onAirUrl(new URL(url))).toBe(short);
   });
 
   it("fetches the Design from the design endpoint, with MakerWorld's stats in order", async () => {
@@ -59,8 +59,22 @@ describe("MakerWorld Design Page source", () => {
 
     const design = await source.fetch(new URL(SEED_STARTER));
 
+    // The page was recorded in German: MakerWorld serves the title in the page's language.
     expect(design.title).toBe("Selbstbewässerndes Saatgutstarter-Set mit modularem Anzucht-Kit");
     expect(design.stats.map((s) => s.kind)).toEqual(["likes", "downloads", "makes"]);
+    expect(site.requests).toEqual(["/api/v1/design-service/design/1400373", "/en/models/1400373"]);
+  });
+
+  it.each([
+    ["the endpoint has no design and the page no __NEXT_DATA__", { endpoint: json("{}"), page: html("<html><body>Maintenance</body></html>") }, { code: "error.noDesignData" }, { code: "error.noNextData" }],
+    ["the endpoint answers 500 and the page isn't there", { endpoint: { status: 500, type: "json" as const, body: "{}" }, page: { status: 404, type: "html" as const, body: "Not found" } }, "HTTP 500", "HTTP 404"],
+    ["the endpoint answers broken JSON and the page's design has no title", { endpoint: json("{not json"), page: html('<script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"design":{}}}}</script>') }, expect.stringMatching(/JSON/), { code: "error.noDesignData" }],
+  ])("says what each attempt answered when %s", async (_case, answers, endpoint, page) => {
+    site.serve(1400373, answers);
+
+    await expect(source.fetch(new URL(SEED_STARTER))).rejects.toMatchObject({
+      reason: { code: "error.makerWorldFetchFailed", params: { endpoint, page } },
+    });
   });
 
   it("says what each attempt answered when both are blocked", async () => {

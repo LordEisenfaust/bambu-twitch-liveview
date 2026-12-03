@@ -85,7 +85,7 @@ export function sceneState(
     card: live.connection === "online" ? card(live.status, printJobs) : "offline",
     printJobName: shown.name,
     progress: progressOf(live, clock),
-    designPage: shown.designPage && designPageView(shown.designPage.page, shown.designPage.shortUrl),
+    designPage: shown.designPage && designPageView(shown.designPage.page, shown.designPage.onAirUrl),
     slideshow: shown.designPage && slideshowOf(shown.designPage.page, shown.designPage.site),
     platePreview: shown.platePreview,
     lastFinishedPrintJob: printJobs.lastFinished,

@@ -1,7 +1,7 @@
 // Design Pages from sites other than MakerWorld, and from earlier versions of
 // the config file: the Scene shows whatever site, short URL and stats the
 // Design Page's source gives, and knows no site itself.
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -18,7 +18,7 @@ function exampleSite(design: Design): DesignPageSource {
   return {
     site: "Example Models",
     handles: (url) => url.hostname === "models.example" && url.pathname.startsWith("/designs/"),
-    shortUrl: (url) => `models.example/d/${url.pathname.match(/\/designs\/(\d+)/)![1]}`,
+    onAirUrl: (url) => `models.example/d/${url.pathname.match(/\/designs\/(\d+)/)![1]}`,
     fetch: async () => design,
   };
 }
@@ -104,5 +104,19 @@ describe("Design Pages from any site", () => {
         ],
       },
     ]);
+
+    // The next time the config file is written, the Design Page is saved in the new shape.
+    await app.addPrinter({ ...X1C, name: "P1S", serial: "01P00A000000001" });
+    const saved = JSON.parse(await readFile(join(configDir, "config.json"), "utf8"));
+    expect(saved.lastFinishedPrintJobs.x1c.designPage.design).toEqual({
+      title: "Seed Starter",
+      designer: "Meyui",
+      images: ["https://img.example/cover.png"],
+      stats: [
+        { kind: "likes", count: 3 },
+        { kind: "downloads", count: 2 },
+        { kind: "makes", count: 1 },
+      ],
+    });
   });
 });

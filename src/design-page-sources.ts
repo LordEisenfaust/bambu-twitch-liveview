@@ -11,8 +11,8 @@ export interface DesignPageSource {
   readonly site: string;
   /** True if `url` is one of the site's Design Pages. */
   handles(url: URL): boolean;
-  /** The shortest readable form of a Design Page URL it handles, as the Scene shows it under the QR code. */
-  shortUrl(url: URL): string;
+  /** The shortest readable form of a Design Page URL it handles, as the Scene shows it on stream under the QR code. */
+  onAirUrl(url: URL): string;
   /** Fetches the Design Page's data; rejects with a message for the Control Page when it can't. */
   fetch(url: URL): Promise<Design>;
 }
@@ -21,8 +21,8 @@ export interface DesignPageSource {
 export interface DesignPageSite {
   /** The site's name; null for a site no source handles. */
   site: string | null;
-  /** The URL as read off the stream. */
-  shortUrl: string;
+  /** The URL as read off the stream (the Control Page shows the generic `shortUrl` of what was pasted). */
+  onAirUrl: string;
 }
 
 export class DesignPageSources {
@@ -38,9 +38,9 @@ export class DesignPageSources {
     return this.sources.find((source) => source.handles(parsed)) ?? null;
   }
 
-  /** The site and on-stream short URL of any Design Page: its source's, else host and path as they are. */
+  /** The site and on-stream URL of any Design Page: its source's, else host and path as they are. */
   siteOf(url: string): DesignPageSite {
     const source = this.sourceFor(url);
-    return source ? { site: source.site, shortUrl: source.shortUrl(new URL(url)) } : { site: null, shortUrl: shortUrl(url) };
+    return source ? { site: source.site, onAirUrl: source.onAirUrl(new URL(url)) } : { site: null, onAirUrl: shortUrl(url) };
   }
 }

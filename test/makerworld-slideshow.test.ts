@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { FakePrinter } from "./support/fake-printer.ts";
-import { FakeDesignPageSite, RECORDED, html, json } from "./support/fake-design-page-site.ts";
+import { FakeDesignPageSite, RECORDED, json } from "./support/fake-design-page-site.ts";
 import { startTestApp, type TestApp } from "./support/test-app.ts";
 
 const X1C = { name: "X1C", ip: "127.0.0.1", serial: "00M09A350100123", accessCode: "31415926" };
@@ -76,22 +76,6 @@ describe("MakerWorld Slideshow", () => {
       STATS,
     ]);
     expect(site.requests).toEqual(["/api/v1/design-service/design/1400373"]);
-  });
-
-  it("when the design endpoint is blocked, the JSON in the Design Page is the fallback", async () => {
-    const { id, scene } = await printing();
-    site.serve(1400373, { page: html(RECORDED.designPage1400373) });
-
-    await app.attachDesignPage(id, SEED_STARTER);
-
-    const state = await scene.waitFor((s) => s.slideshow !== null);
-    // The page was recorded in German: MakerWorld serves the title in the page's language.
-    expect(state.slideshow.slides).toEqual([
-      ...IMAGES.map((url) => ({ type: "image", url })),
-      { type: "title", title: "Selbstbewässerndes Saatgutstarter-Set mit modularem Anzucht-Kit", designer: "Meyui", site: "MakerWorld" },
-      STATS,
-    ]);
-    expect(site.requests).toEqual(["/api/v1/design-service/design/1400373", "/en/models/1400373"]);
   });
 
   it("the Control Page shows the fetched title and image count", async () => {

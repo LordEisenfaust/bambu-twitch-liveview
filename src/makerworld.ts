@@ -32,7 +32,7 @@ export class MakerWorldSource implements DesignPageSource {
   }
 
   /** Without the language segment or the slug: "makerworld.com/en/models/1400373-dragon" reads "makerworld.com/models/1400373". */
-  shortUrl(url: URL): string {
+  onAirUrl(url: URL): string {
     return `${url.hostname.replace(/^www\./i, "")}/models/${designId(url)}`;
   }
 
