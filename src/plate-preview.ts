@@ -27,8 +27,12 @@ export function platePreviewReader(options: { port: number; timeoutMs?: number }
           user: "bblp",
           password: printer.accessCode,
           secure: "implicit",
-          // The Printer uses a self-signed certificate.
-          secureOptions: { rejectUnauthorized: false },
+          // The Printer uses a self-signed certificate. It also refuses a data
+          // connection that doesn't resume the control connection's TLS
+          // session (522), and Node only offers that session again to the
+          // same host: basic-ftp opens data connections with these options,
+          // so they must name the host.
+          secureOptions: { host: printer.ip, rejectUnauthorized: false },
         });
         for (const path of printFilePaths(status)) {
           const file = await download(client, path);
@@ -52,8 +56,11 @@ export function platePreviewReader(options: { port: number; timeoutMs?: number }
 
 /**
  * Where the print file may be on the Printer. `gcode_file` names it when the
- * Print Job was started from a .3mf on the Printer's storage; files sent from
- * the slicer go to /cache under the Print Job name. UNVERIFIED on a real X1C.
+ * Print Job was started from a .3mf on the Printer's storage. Files sent from
+ * the slicer go to /cache under the Print Job name: seen on a real X1C as
+ * `/cache/<subtask_name>.gcode.3mf` while `gcode_file` was
+ * `/data/Metadata/plate_1.gcode`. A Print Job sent without being stored on the
+ * SD card has no print file here at all.
  */
 function printFilePaths(status: PrinterStatus): string[] {
   const paths: string[] = [];

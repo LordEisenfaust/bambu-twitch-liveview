@@ -1,6 +1,9 @@
 // The fake Printer's FTPS server: implicit TLS on the control connection (port
 // 990 on a real Printer), user `bblp` with the access code, passive-mode
 // downloads over TLS data connections. Just enough FTP for downloading a file.
+// Like the real Printer it speaks TLS 1.2 and refuses a data connection that
+// doesn't resume the control connection's TLS session (522).
+import { randomBytes } from "node:crypto";
 import { createServer, type Server, type TLSSocket } from "node:tls";
 import type { AddressInfo } from "node:net";
 import { deflateRawSync } from "node:zlib";
@@ -23,6 +26,8 @@ export class FakeFtps {
   private server!: Server;
   private readonly sockets = new Set<TLSSocket>();
   private readonly dataServers = new Set<Server>();
+  /** Shared by the control and data listeners, so a data connection can resume the control connection's session. */
+  private readonly ticketKeys = randomBytes(48);
 
   constructor(options: FakeFtpsOptions) {
     this.options = options;
@@ -34,7 +39,7 @@ export class FakeFtps {
 
   async listen(): Promise<void> {
     const { key, cert } = this.options;
-    this.server = createServer({ key, cert }, (socket) => this.session(socket));
+    this.server = createServer(this.tlsOptions(key, cert), (socket) => this.session(socket));
     await new Promise<void>((resolve) => this.server.listen(this.options.port ?? 0, this.options.host, resolve));
   }
 
@@ -94,8 +99,14 @@ export class FakeFtps {
               reply("550 No such file");
               break;
             }
-            reply("150 Opening data connection");
-            void pending.then((s) => s.end(file, () => reply("226 Transfer complete")));
+            void pending.then((s) => {
+              if (!s.isSessionReused()) {
+                s.destroy();
+                return void reply("522 SSL connection failed: session reuse required");
+              }
+              reply("150 Opening data connection");
+              s.end(file, () => reply("226 Transfer complete"));
+            });
             break;
           }
           case "QUIT":
@@ -109,11 +120,15 @@ export class FakeFtps {
     });
   }
 
+  private tlsOptions(key: string, cert: string) {
+    return { key, cert, maxVersion: "TLSv1.2" as const, ticketKeys: this.ticketKeys };
+  }
+
   /** Opens a one-shot TLS data listener; resolves with the client's data connection. */
   private passive(announce: (port: number) => void): Promise<TLSSocket> {
     const { key, cert } = this.options;
     return new Promise((resolve) => {
-      const server = createServer({ key, cert }, (socket) => {
+      const server = createServer(this.tlsOptions(key, cert), (socket) => {
         socket.on("error", () => {});
         server.close();
         this.dataServers.delete(server);
