@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { zip } from "./support/fake-ftps.ts";
+import { png, pngSize, zip } from "./support/fake-ftps.ts";
 import { FakePrinter } from "./support/fake-printer.ts";
 import { startTestApp, type TestApp } from "./support/test-app.ts";
 
@@ -44,6 +44,32 @@ describe("Plate preview fallback", () => {
     expect(state.slideshow).toBeNull();
     expect(state.printJobName).toBe("benchy");
     expect(await image(state.platePreview)).toEqual({ status: 200, type: "image/png", body: PLATE_2_PNG });
+  });
+
+  it("the preview is cropped to what's visible on the plate, plus a margin of about 5 %", async () => {
+    const { scene } = await onlineScene();
+    // Like a slicer's render: a transparent plate with what's printed off-centre, at x 120–159 and y 50–69.
+    const plate = png(200, 100, (x, y) => (x >= 120 && x < 160 && y >= 50 && y < 70 ? [20, 110, 60, 255] : [0, 0, 0, 0]));
+    printer.files.set("/cache/benchy.gcode.3mf", zip({ "Metadata/plate_1.png": plate }));
+
+    await printer.report({ gcode_state: "RUNNING", subtask_name: "benchy", mc_percent: 1 });
+
+    const state = await scene.waitFor((s) => !!s.platePreview);
+    const served = await image(state.platePreview);
+    expect(served.type).toBe("image/png");
+    // 40 × 20 visible, plus 2 px (5 % of 40) on every side.
+    expect(pngSize(served.body)).toEqual({ width: 44, height: 24 });
+  });
+
+  it("a preview with nothing visible is served as it is", async () => {
+    const { scene } = await onlineScene();
+    const empty = png(20, 10, () => [0, 0, 0, 0]);
+    printer.files.set("/cache/benchy.gcode.3mf", zip({ "Metadata/plate_1.png": empty }));
+
+    await printer.report({ gcode_state: "RUNNING", subtask_name: "benchy", mc_percent: 1 });
+
+    const state = await scene.waitFor((s) => !!s.platePreview);
+    expect((await image(state.platePreview)).body).toEqual(empty);
   });
 
   it("the preview is read once per Print Job: progress reports don't read it again, the next Print Job does", async () => {

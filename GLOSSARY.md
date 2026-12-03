@@ -14,6 +14,10 @@ _Avoid_: Overlay, layout, view
 The rotating panel in the Scene that cycles through the current Design Page's images, title, designer and stats.
 _Avoid_: Diashow, carousel, gallery
 
+**Plate preview**:
+The slicer's rendered image of what is on the plate being printed in the current Print Job, shown in the Scene when there is no Slideshow.
+_Avoid_: Thumbnail, cover, plate image
+
 **Control Page**:
 The streamer-only page where Printers are set up and a Design Page is attached to a Print Job; never shown on stream.
 _Avoid_: Admin, dashboard, settings, dock

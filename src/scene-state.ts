@@ -39,8 +39,8 @@ export interface SceneState {
   designPage: DesignPageView | null;
   /*
    * The middle panel shows, in order of preference: the Slideshow when the
-   * Design Page was fetched; else the plate preview next to the Print Job name;
-   * else the Print Job name only.
+   * Design Page was fetched; else the Plate preview alone, filling the panel;
+   * else the Print Job name.
    */
   /** The Slideshow, from the same Design Page as `designPage`; null unless that Design Page was fetched. */
   slideshow: Slideshow | null;
