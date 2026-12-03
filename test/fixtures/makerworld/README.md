@@ -13,8 +13,8 @@ Parse paths (both verified against these recordings; the endpoint body and `prop
 | title | `title` |
 | designer | `designCreator.name` |
 | images | `coverUrl`, then `designExtension.design_pictures[].url` (de-duplicated: the page lists the cover in `design_pictures`, the endpoint doesn't) |
-| likes | `likeCount` |
-| downloads | `downloadCount` |
-| makes | `printCount` |
+| stat `likes` | `likeCount` |
+| stat `downloads` | `downloadCount` |
+| stat `makes` | `printCount` |
 
 When MakerWorld changes and a test fails, re-record the affected file the same way.

@@ -48,7 +48,7 @@ Settings (environment variables):
 
 ### Design Page
 
-Paste the Design Page URL for a Printer's current (or next) Print Job on the Control Page. Any link gets a QR code and short URL in the Scene. A MakerWorld Design Page (`makerworld.com/…/models/<id>`) is also fetched once when pasted, and the Scene's middle panel becomes the Slideshow: the Design's images, title + designer, and likes / downloads / makes. MakerWorld has no public API and sits behind Cloudflare, so a fetch can be blocked; the Design Page then stays link only, and the Control Page shows why with a Retry button. Nothing about a failed fetch is shown on stream.
+Paste the Design Page URL for a Printer's current (or next) Print Job on the Control Page. Any link gets a QR code and short URL in the Scene. A MakerWorld Design Page (`makerworld.com/…/models/<id>`) is also fetched once when pasted, and the Scene's middle panel becomes the Slideshow: the Design's images, title + designer + the site's name, and the stats the site counts (for MakerWorld: likes / downloads / makes). Each site's knowledge (which links are its Design Pages, its name, how its links read on stream, how to fetch it) lives in its own Design Page source, so another site is one more source. MakerWorld has no public API and sits behind Cloudflare, so a fetch can be blocked; the Design Page then stays link only, and the Control Page shows why with a Retry button. Nothing about a failed fetch is shown on stream.
 
 ## Tests
 

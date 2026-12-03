@@ -1,6 +1,7 @@
 // The Printers the streamer set up and the chosen Language, kept in a local JSON config file.
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
+import { storedDesignPage } from "./design-page.ts";
 import type { FinishedPrintJob } from "./print-jobs.ts";
 
 export interface PrinterConfig {
@@ -38,7 +39,9 @@ export class PrinterStore {
     try {
       const file = JSON.parse(await readFile(path, "utf8")) as Partial<ConfigFile>;
       store.printers = file.printers ?? [];
-      store.lastFinishedPrintJobs = file.lastFinishedPrintJobs ?? {};
+      store.lastFinishedPrintJobs = Object.fromEntries(
+        Object.entries(file.lastFinishedPrintJobs ?? {}).map(([id, printJob]) => [id, { ...printJob, designPage: storedDesignPage(printJob.designPage) }]),
+      );
       store.chosenLanguage = typeof file.language === "string" ? file.language : null;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;

@@ -2,6 +2,7 @@
 // server so the page only renders it.
 import type { Clock } from "./clock.ts";
 import { designPageView, slideshowOf, type DesignPage, type DesignPageView, type Slideshow } from "./design-page.ts";
+import type { DesignPageSite } from "./design-page-sources.ts";
 import type { Connection, PrinterConnectionState, PrinterStatus } from "./printer-connection.ts";
 import type { FinishedPrintJob } from "./print-jobs.ts";
 import { printJobState } from "./print-job-state.ts";
@@ -59,7 +60,8 @@ export interface SceneState {
  */
 export interface ShownPrintJob {
   name: string | null;
-  designPage: DesignPage | null;
+  /** Its Design Page, with the site's name and on-stream short URL from the site's source. */
+  designPage: (DesignPageSite & { page: DesignPage }) | null;
   /** URL of its plate preview image; null when it couldn't be read (yet). */
   platePreview: string | null;
 }
@@ -83,8 +85,8 @@ export function sceneState(
     card: live.connection === "online" ? card(live.status, printJobs) : "offline",
     printJobName: shown.name,
     progress: progressOf(live, clock),
-    designPage: designPageView(shown.designPage),
-    slideshow: slideshowOf(shown.designPage),
+    designPage: shown.designPage && designPageView(shown.designPage.page, shown.designPage.shortUrl),
+    slideshow: shown.designPage && slideshowOf(shown.designPage.page, shown.designPage.site),
     platePreview: shown.platePreview,
     lastFinishedPrintJob: printJobs.lastFinished,
   };

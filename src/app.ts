@@ -6,6 +6,7 @@ import type { AddressInfo } from "node:net";
 import { CameraRelay, type CameraRelayOptions, type CameraRelayState } from "./camera-relay.ts";
 import type { Clock } from "./clock.ts";
 import { parseDesignPage } from "./design-page.ts";
+import type { DesignPageSource } from "./design-page-sources.ts";
 import { BadRequest, font, json, page, parseNewPrinter, readJson } from "./http.ts";
 import { Languages, REFERENCE_LANGUAGE, type LanguageChoice } from "./languages.ts";
 import { LiveStreams } from "./live-streams.ts";
@@ -29,8 +30,8 @@ export interface AppOptions {
   printerReconnectMs: number;
   /** How long the Done! card shows before the Scene turns to Printer idle. */
   doneCardMs?: number;
-  /** MakerWorld's base URL; https://makerworld.com unless tests point it at a fake Design Page site. */
-  makerWorldUrl?: string;
+  /** One source per site the app fetches Design Pages from (see design-page-sources.ts). */
+  designPageSources: DesignPageSource[];
   cameraRelay: Omit<CameraRelayOptions, "host">;
   /** The folder of Language files; the app's own `pages/languages/` unless tests give another. */
   languagesDir?: string;
@@ -77,7 +78,7 @@ export async function startApp(options: AppOptions): Promise<App> {
       ftpsPort: options.printerFtpsPort,
       reconnectMs: options.printerReconnectMs,
       doneMs: options.doneCardMs ?? 2 * 60_000,
-      makerWorldUrl: options.makerWorldUrl ?? "https://makerworld.com",
+      designPageSources: options.designPageSources,
     },
     (printerId) => {
       broadcastScene(printerId);

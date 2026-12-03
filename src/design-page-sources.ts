@@ -1,31 +1,46 @@
 // Design Page sources: each site the app can fetch Design Page data from is
-// one source behind the same interface, so a site breaking (or a new one,
-// such as Printables or Thingiverse) affects only that site.
-import type { Design } from "./design-page.ts";
-import { MakerWorldSource } from "./makerworld.ts";
+// one source behind the same interface, and the only place that knows that
+// site: which URLs are its Design Pages, its name, how its links read on
+// stream, and how to fetch a Design with the stats it counts. A site
+// breaking, or a new one such as Printables or Thingiverse, affects only its
+// own source.
+import { shortUrl, type Design } from "./design-page.ts";
 
 export interface DesignPageSource {
-  /** True if this source can fetch the Design Page at `url`. */
+  /** The site's name as viewers know it, such as "MakerWorld"; never translated. */
+  readonly site: string;
+  /** True if `url` is one of the site's Design Pages. */
   handles(url: URL): boolean;
-  /** Fetches the Design Page's data; rejects with a readable message when it can't. */
+  /** The shortest readable form of a Design Page URL it handles, as the Scene shows it under the QR code. */
+  shortUrl(url: URL): string;
+  /** Fetches the Design Page's data; rejects with a message for the Control Page when it can't. */
   fetch(url: URL): Promise<Design>;
 }
 
-export interface DesignPageSourcesOptions {
-  /** MakerWorld's base URL; tests point it at a fake Design Page site. */
-  makerWorldUrl: string;
+/** How the Scene names and shows a Design Page's site. */
+export interface DesignPageSite {
+  /** The site's name; null for a site no source handles. */
+  site: string | null;
+  /** The URL as read off the stream. */
+  shortUrl: string;
 }
 
 export class DesignPageSources {
   private readonly sources: DesignPageSource[];
 
-  constructor(options: DesignPageSourcesOptions) {
-    this.sources = [new MakerWorldSource(options.makerWorldUrl)];
+  constructor(sources: DesignPageSource[]) {
+    this.sources = sources;
   }
 
   /** The source for a pasted URL, or null when no site's source handles it (the Design Page stays link only). */
   sourceFor(url: string): DesignPageSource | null {
     const parsed = new URL(url);
     return this.sources.find((source) => source.handles(parsed)) ?? null;
+  }
+
+  /** The site and on-stream short URL of any Design Page: its source's, else host and path as they are. */
+  siteOf(url: string): DesignPageSite {
+    const source = this.sourceFor(url);
+    return source ? { site: source.site, shortUrl: source.shortUrl(new URL(url)) } : { site: null, shortUrl: shortUrl(url) };
   }
 }

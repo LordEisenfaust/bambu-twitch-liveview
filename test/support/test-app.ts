@@ -1,6 +1,6 @@
 // Starts the real app in-process for a test: its own port, its own config file
 // in a temp dir, a fake clock, and the Printer MQTT port pointed at a fake
-// Printer, and MakerWorld pointed at a fake Design Page site. Tests talk to it only through the Control Page API and the
+// Printer, and the MakerWorld Design Page source pointed at a fake Design Page site. Tests talk to it only through the Control Page API and the
 // Scene state stream.
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -9,6 +9,8 @@ import { startApp, type App } from "../../src/app.ts";
 import type { Clock } from "../../src/clock.ts";
 import { createServer, type AddressInfo } from "node:net";
 import { FakeDesignPageSite } from "./fake-design-page-site.ts";
+import type { DesignPageSource } from "../../src/design-page-sources.ts";
+import { MakerWorldSource } from "../../src/makerworld.ts";
 
 /** A TCP port nothing listens on right now. */
 async function freePort(): Promise<number> {
@@ -65,6 +67,8 @@ export interface TestAppOptions {
   go2rtcBinary?: string;
   /** The fake Design Page site standing in for MakerWorld; one of its own (blocking everything) unless given. */
   designPageSite?: FakeDesignPageSite;
+  /** Design Page sources for other sites, after the MakerWorld one. */
+  extraDesignPageSources?: DesignPageSource[];
   /** The folder of Language files; the app's own by default. */
   languagesDir?: string;
 }
@@ -152,7 +156,7 @@ export async function startTestApp(options: TestAppOptions): Promise<TestApp> {
     printerMqttPort: options.printerMqttPort,
     printerFtpsPort: options.printerFtpsPort ?? 1,
     printerReconnectMs: 1000,
-    makerWorldUrl: designPageSite.url,
+    designPageSources: [new MakerWorldSource(designPageSite.url), ...(options.extraDesignPageSources ?? [])],
     ...(options.languagesDir ? { languagesDir: options.languagesDir } : {}),
     cameraRelay: {
       binary: options.go2rtcBinary ?? join(configDir, "no-go2rtc-here"),
