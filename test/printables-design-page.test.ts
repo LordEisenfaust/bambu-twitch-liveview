@@ -33,7 +33,7 @@ describe("Printables Design Pages", () => {
     return { id, scene };
   }
 
-  it("a pasted Printables link shows the Design's images, title and stats in the Slideshow", async () => {
+  it("a pasted Printables link shows the Design's images and title in the Slideshow, then its QR code", async () => {
     const { id, scene } = await printing();
     printables.serve(3161, BENCHY);
 
@@ -45,14 +45,7 @@ describe("Printables Design Pages", () => {
       { type: "image", url: `${printables.mediaUrl}media/prints/3161/images/20206_70fde6a0/benchy.jpg` },
       { type: "image", url: `${printables.mediaUrl}media/prints/3161/images/20205_d6fc9f43/benchy-02.jpg` },
       { type: "title", title: "3D BENCHY", designer: "Prusa Research", site: "Printables" },
-      {
-        type: "stats",
-        stats: [
-          { kind: "likes", count: 23045 },
-          { kind: "downloads", count: 608158 },
-          { kind: "makes", count: 9148 },
-        ],
-      },
+      { type: "qr" },
     ]);
   });
 

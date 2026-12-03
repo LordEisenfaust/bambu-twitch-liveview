@@ -48,7 +48,7 @@ describe("Printables Design Page source", () => {
       await printables.stop();
     });
 
-    it("gives its title, designer, images (cover first) and likes, downloads and makes", async () => {
+    it("gives its title, designer and images, cover first", async () => {
       printables.serve(3161, BENCHY);
 
       const design = await standInSource.fetch(new URL("https://www.printables.com/model/3161-3d-benchy"));
@@ -58,11 +58,6 @@ describe("Printables Design Page source", () => {
         title: "3D BENCHY",
         designer: "Prusa Research",
         images: [`${printables.mediaUrl}media/prints/3161/images/20206_70fde6a0/benchy.jpg`, `${printables.mediaUrl}media/prints/3161/images/20205_d6fc9f43/benchy-02.jpg`],
-        stats: [
-          { kind: "likes", count: 23045 },
-          { kind: "downloads", count: 608158 },
-          { kind: "makes", count: 9148 },
-        ],
       });
     });
 

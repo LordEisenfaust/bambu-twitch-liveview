@@ -16,7 +16,7 @@ Two browser surfaces served by a local Node app: the **Scene** (a fixed 1920×10
 
 ## Product Purpose
 
-One thing added to OBS that shows everything about the current Print Job: the live camera, Print Job progress, and the Design Page (Slideshow of the Design's images, title, designer and stats, plus a QR code and short URL so viewers can open it on their phone). Without it, viewers see at most a raw camera feed and the streamer juggles camera sources, manual text and links typed into chat.
+One thing added to OBS that shows everything about the current Print Job: the live camera, Print Job progress, and the Design Page (Slideshow of the Design's images, title and designer, a QR code and short URL so viewers can open it on their phone, and the Plate preview). Without it, viewers see at most a raw camera feed and the streamer juggles camera sources, manual text and links typed into chat.
 
 Success: the streamer adds one Browser Source per Printer and never has to fix the Scene during a stream; viewers always know what is printing and how to get it; the Scene is never blank.
 
@@ -37,9 +37,9 @@ Local only and all in one. The app talks only to the Printer on the local networ
 - Per Printer: its own Scene URL; live progress (percent, bar, layer x/y, remaining time, finish clock time, nozzle and bed temperature).
 - State cards over the camera, camera still visible behind: Paused, Print failed, Done! (with the Design that was printed), Printer idle (with the last finished Design, surviving a restart), Printer offline.
 - Spool Panel over the camera's lower-left corner: the Spools in the AMS as colour circles, the Loaded Spool ringed and named by material ("PLA Matte"); several AMS take turns, the external spool shows only when loaded. Hidden behind the Paused, Print failed and Done! cards and while offline (issue #34).
-- Design Page: any link gets a QR code and short URL; a fetched Design Page fills the Slideshow with its images, title and stats. A Link-only Design Page (MakerWorld, an unknown site, a failed fetch) gets a Slideshow that takes turns between the QR code and the Plate preview. No Design Page shows the Plate preview, else the Print Job name. Printables Design Pages are fetched (issue #4); Thingiverse and generic sources are planned (issues #5, #6).
+- Design Page: any link gets a Slideshow ending in its QR code with short URL and the Plate preview; a fetched Design Page adds its first 5 images and its title + designer in front. No stats (likes, downloads, makes) are shown. A Link-only Design Page (MakerWorld, an unknown site, a failed fetch) has only the QR code and the Plate preview. No Design Page shows the Plate preview, else the Print Job name. Printables Design Pages are fetched (issue #4); Thingiverse and generic sources are planned (issues #5, #6).
 - Planned: a side-by-side Scene for two Printers (#2), a `!model` chat command (#1).
-- Fixed Scene layout "A, Sidebar": camera ~70% on the left; right column with Print Job progress on top, Slideshow in the middle, QR code and short URL at the bottom (inside the Slideshow for a Link-only Design Page). The current colours and fonts are placeholders (issue #7).
+- Fixed Scene layout "A, Sidebar": camera ~70% on the left; right column with Print Job progress on top, Slideshow (with the QR code and short URL as a slide) filling the rest. The current colours and fonts are placeholders (issue #7).
 - Terminology is fixed in `GLOSSARY.md` (Scene, Slideshow, Spool Panel, Control Page, Printer, Print Job, AMS, Spool, Loaded Spool, Design, Design Page); use those words in code, docs and UI copy.
 - The Control Page uses the Scene's visual family at UI scale (decided 2026-12-02). Both pages show their text in the **Language** chosen on the Control Page (issue #20): English by default, German for the owner's channel. Every text lives in one JSON file per Language in `src/pages/languages/`; the server sends message codes the pages translate (ADR 0003). Only technical details inside messages (network errors, HTTP codes) and console logs stay English.
 

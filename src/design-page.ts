@@ -5,26 +5,12 @@
 import { message, MessageError } from "./message.ts";
 import QRCode from "qrcode";
 
-/**
- * The kinds of stats a site may count about a Design. One closed set for all
- * sites: a kind is added here, with its Language text and its icon in the
- * Scene page, when a Design Page source first needs it.
- */
-export type StatKind = "likes" | "downloads" | "makes";
-
-export interface Stat {
-  kind: StatKind;
-  count: number;
-}
-
 /** What a Design Page source fetches about a Design. */
 export interface Design {
   title: string;
   designer: string;
   /** Image URLs on the site, cover first. */
   images: string[];
-  /** The stats the site counts, in the order its source gives them; may be empty. */
-  stats: Stat[];
 }
 
 /** A Design Page attached to a Print Job, as kept and persisted. */
@@ -43,13 +29,20 @@ export interface DesignPageView {
 export type Slide =
   | { type: "image"; url: string }
   | { type: "title"; title: string; designer: string; /** The site's name; null if no source handles it any more. */ site: string | null }
-  | { type: "stats"; stats: Stat[] }
-  /** The Design Page's QR code and short URL (a Link-only Design Page's); the Scene takes them from its `designPage`. */
+  /** The Design Page's QR code and short URL; the Scene takes them from its `designPage`. */
   | { type: "qr" }
   | { type: "plate-preview"; url: string };
 
 export interface Slideshow {
   slides: Slide[];
+}
+
+/** The most images of a Design the Slideshow shows, so its QR code comes round often enough. */
+const MAX_IMAGES = 5;
+
+/** A fetched Design Page, keeping only the Design's first images (cover first). */
+export function fetchedDesignPage(url: string, design: Design): DesignPage {
+  return { status: "fetched", url, design: { ...design, images: design.images.slice(0, MAX_IMAGES) } };
 }
 
 /** Turns a pasted URL into a link-only Design Page; throws for anything that isn't an http(s) URL. */
@@ -81,39 +74,28 @@ export function designPageView(page: DesignPage | null, onAirUrl: string): Desig
 }
 
 /**
- * The Slideshow of an attached Design Page. A fetched one: its images, then
- * title + designer + site, then its stats (left out when it has none). A
- * Link-only one: its QR code, then the Plate preview when there is one.
+ * The Slideshow of an attached Design Page: for a fetched one its images, then
+ * title + designer + site; then, for any, its QR code and the Plate preview
+ * when there is one.
  */
 export function slideshowOf(page: DesignPage | null, site: string | null, platePreview: string | null): Slideshow | null {
   if (!page) return null;
-  if (page.status === "link-only") {
-    return { slides: [{ type: "qr" }, ...(platePreview ? [{ type: "plate-preview", url: platePreview } as const] : [])] };
-  }
-  const { design } = page;
-  return {
-    slides: [
-      ...design.images.map((url): Slide => ({ type: "image", url })),
-      { type: "title", title: design.title, designer: design.designer, site },
-      ...(design.stats.length > 0 ? [{ type: "stats", stats: design.stats } as const] : []),
-    ],
-  };
+  const design: Slide[] =
+    page.status === "fetched"
+      ? [...page.design.images.map((url): Slide => ({ type: "image", url })), { type: "title", title: page.design.title, designer: page.design.designer, site }]
+      : [];
+  return { slides: [...design, { type: "qr" }, ...(platePreview ? [{ type: "plate-preview", url: platePreview } as const] : [])] };
 }
 
 /**
- * A Design Page as read from the config file. Earlier versions of the app
- * kept a Design's likes, downloads and makes as fields rather than a list of
- * stats; they read as those stats, in that order.
+ * A Design Page as read from the config file. Earlier versions of the app also
+ * kept a Design's stats (likes, downloads, makes: as fields, later as a list)
+ * and all its images; it reads as the Design alone, with its first images.
  */
 export function storedDesignPage(page: DesignPage | null | undefined): DesignPage | null {
-  if (!page) return null;
-  if (page.status !== "fetched" || Array.isArray(page.design.stats)) return page;
-  const old = page.design as unknown as Record<string, unknown>;
-  const { likes, downloads, makes, ...design } = old;
-  const stats = Object.entries({ likes, downloads, makes })
-    .filter(([, count]) => typeof count === "number")
-    .map(([kind, count]) => ({ kind: kind as StatKind, count: count as number }));
-  return { ...page, design: { ...(design as Omit<Design, "stats">), stats } };
+  if (!page || page.status !== "fetched") return page ?? null;
+  const { title, designer, images } = page.design;
+  return fetchedDesignPage(page.url, { title, designer, images });
 }
 
 const qrCache = new Map<string, string>();

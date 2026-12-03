@@ -3,7 +3,7 @@
 // (with how each one's fetch is going), and answers what its Scene and its row
 // on the Control Page show. The app keeps only what all Printers share.
 import type { Clock } from "./clock.ts";
-import { shortUrl, type DesignPage } from "./design-page.ts";
+import { fetchedDesignPage, shortUrl, type DesignPage } from "./design-page.ts";
 import { DesignPageSources, type DesignPageSource } from "./design-page-sources.ts";
 import { message, MessageError, type Message } from "./message.ts";
 import { platePreviewReader, type PlatePreviewReader } from "./plate-preview.ts";
@@ -262,7 +262,7 @@ export class Printer {
       .fetch(new URL(page.url))
       .then(
         (design) => {
-          held.page = { status: "fetched", url: page.url, design };
+          held.page = fetchedDesignPage(page.url, design);
           held.fetch = null;
         },
         (error: unknown) => {

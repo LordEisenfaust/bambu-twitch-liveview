@@ -1,6 +1,6 @@
 // Design Pages from sites other than MakerWorld, and from earlier versions of
-// the config file: the Scene shows whatever site, short URL and stats the
-// Design Page's source gives, and knows no site itself.
+// the config file: the Scene shows whatever site and short URL the Design
+// Page's source gives, and knows no site itself.
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -42,8 +42,8 @@ describe("Design Pages from any site", () => {
     return { id, scene };
   }
 
-  it("the Slideshow names the site the Design Page is from and shows that site's stats; the short URL is the site's", async () => {
-    const design = { title: "Spiral Vase", designer: "Ada", images: ["https://img.example/1.png"], stats: [{ kind: "downloads" as const, count: 12 }] };
+  it("the Slideshow names the site the Design Page is from; the short URL is the site's", async () => {
+    const design = { title: "Spiral Vase", designer: "Ada", images: ["https://img.example/1.png"] };
     const { id, scene } = await printing([exampleSite(design)]);
 
     await app.attachDesignPage(id, VASE);
@@ -53,23 +53,18 @@ describe("Design Pages from any site", () => {
     expect(state.slideshow.slides).toEqual([
       { type: "image", url: "https://img.example/1.png" },
       { type: "title", title: "Spiral Vase", designer: "Ada", site: "Example Models" },
-      { type: "stats", stats: [{ kind: "downloads", count: 12 }] },
+      { type: "qr" },
     ]);
   });
 
-  it("a Design without stats has no stats slide", async () => {
-    const design = { title: "Spiral Vase", designer: "Ada", images: ["https://img.example/1.png"], stats: [] };
-    const { id, scene } = await printing([exampleSite(design)]);
-
-    await app.attachDesignPage(id, VASE);
-
-    const state = await scene.waitFor((s) => s.designPage?.status === "fetched");
-    expect(state.slideshow.slides.map((s: { type: string }) => s.type)).toEqual(["image", "title"]);
-  });
-
-  it("a fetched Design Page saved by an earlier version, with likes / downloads / makes, still shows its Slideshow and stats", async () => {
+  // Earlier versions kept a Design's stats: as likes / downloads / makes fields, later as a list.
+  it.each([
+    ["likes / downloads / makes", { likes: 3, downloads: 2, makes: 1 }],
+    ["a list of stats", { stats: [{ kind: "likes", count: 3 }] }],
+  ])("a fetched Design Page saved by an earlier version with %s still shows its Slideshow, and is saved without them", async (_, stats) => {
     const configDir = await mkdtemp(join(tmpdir(), "btl-test-"));
     const url = "https://makerworld.com/en/models/1400373-seed-starter";
+    const images = Array.from({ length: 7 }, (_, i) => `https://img.example/${i + 1}.png`);
     await writeFile(
       join(configDir, "config.json"),
       JSON.stringify({
@@ -78,11 +73,7 @@ describe("Design Pages from any site", () => {
           x1c: {
             name: "seed starter",
             finishedAt: "2026-12-01T10:00:00.000Z",
-            designPage: {
-              status: "fetched",
-              url,
-              design: { title: "Seed Starter", designer: "Meyui", images: ["https://img.example/cover.png"], likes: 3, downloads: 2, makes: 1 },
-            },
+            designPage: { status: "fetched", url, design: { title: "Seed Starter", designer: "Meyui", images, ...stats } },
           },
         },
       }),
@@ -93,30 +84,16 @@ describe("Design Pages from any site", () => {
 
     const idle = await app.sceneStates("x1c").waitFor((s) => s.card === "idle");
     expect(idle.designPage).toMatchObject({ status: "fetched", url, shortUrl: "makerworld.com/models/1400373" });
-    expect(idle.slideshow.slides.slice(1)).toEqual([
+    // Saved before images were capped: it shows only the first 5.
+    expect(idle.slideshow.slides).toEqual([
+      ...images.slice(0, 5).map((image) => ({ type: "image", url: image })),
       { type: "title", title: "Seed Starter", designer: "Meyui", site: "MakerWorld" },
-      {
-        type: "stats",
-        stats: [
-          { kind: "likes", count: 3 },
-          { kind: "downloads", count: 2 },
-          { kind: "makes", count: 1 },
-        ],
-      },
+      { type: "qr" },
     ]);
 
     // The next time the config file is written, the Design Page is saved in the new shape.
     await app.addPrinter({ ...X1C, name: "P1S", serial: "01P00A000000001" });
     const saved = JSON.parse(await readFile(join(configDir, "config.json"), "utf8"));
-    expect(saved.lastFinishedPrintJobs.x1c.designPage.design).toEqual({
-      title: "Seed Starter",
-      designer: "Meyui",
-      images: ["https://img.example/cover.png"],
-      stats: [
-        { kind: "likes", count: 3 },
-        { kind: "downloads", count: 2 },
-        { kind: "makes", count: 1 },
-      ],
-    });
+    expect(saved.lastFinishedPrintJobs.x1c.designPage.design).toEqual({ title: "Seed Starter", designer: "Meyui", images: images.slice(0, 5) });
   });
 });

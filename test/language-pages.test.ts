@@ -86,18 +86,9 @@ describe("The Language on the pages", () => {
     await expect.poll(() => page.locator(".design-page .error").textContent()).toBe("Konnte nicht geladen werden: HTTP 503. Die Scene zeigt nur den Link.");
   });
 
-  it("the Slideshow names its site and labels its stats in the chosen Language; the short URL is the one the server gives", async () => {
+  it("the Slideshow names its site in the chosen Language; the short URL is the one the server gives", async () => {
     const site = new StandInDesignSite();
-    site.serve(1400373, {
-      title: "Seed Starter",
-      designer: "Meyui",
-      images: ["https://img.test/cover.png"],
-      stats: [
-        { kind: "likes", count: 3 },
-        { kind: "downloads", count: 2 },
-        { kind: "makes", count: 1 },
-      ],
-    });
+    site.serve(1400373, { title: "Seed Starter", designer: "Meyui", images: ["https://img.test/cover.png"] });
     app = await startTestApp({ printerMqttPort: 1, extraDesignPageSources: [site.source] });
     const { id, sceneUrl } = await app.addPrinter(X1C);
     await app.attachDesignPage(id, standInUrl(1400373, "seed-starter"), "scene");
@@ -107,8 +98,7 @@ describe("The Language on the pages", () => {
     const scene = await open(sceneUrl);
 
     await expect.poll(() => scene.locator(".slide-source").textContent()).toBe(`auf ${STAND_IN_SITE}`);
-    expect(await scene.locator(".stat-label").allTextContents()).toEqual(["Likes", "Downloads", "Mal gedruckt"]);
-    expect(await scene.locator("#short-url").textContent()).toBe("designs.test/1400373");
+    expect(await scene.locator(".slide-qr .short-url").textContent()).toBe("designs.test/1400373");
   });
 
   it("the Control Page's Design Page field invites any site's link, in the chosen Language", async () => {
@@ -137,11 +127,11 @@ describe("The Language on the pages", () => {
     app = await startTestApp({ printerMqttPort: 1 });
     const { sceneUrl } = await app.addPrinter(X1C);
     const scene = await open(sceneUrl);
-    await expect.poll(() => scene.locator(".qr-title").textContent()).toBe("Get the Design");
+    await expect.poll(() => scene.locator("[data-text='scene.layer']").textContent()).toBe("Layer");
 
     await app.setLanguage("de");
 
-    await expect.poll(() => scene.locator(".qr-title").textContent()).toBe("Zum Design");
+    await expect.poll(() => scene.locator("[data-text='scene.layer']").textContent()).toBe("Schicht");
     await expect.poll(() => scene.locator("#empty-title").textContent()).toBe("Keine Verbindung zum Drucker");
   });
 

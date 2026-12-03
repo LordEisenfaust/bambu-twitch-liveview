@@ -11,11 +11,11 @@ The composed screen showing one Printer's camera, Print Job progress and Slidesh
 _Avoid_: Overlay, layout, view
 
 **Slideshow**:
-The rotating panel in the Scene that cycles slides: for a fetched Design Page its images, title, designer and stats; for a Link-only Design Page its Plate preview and QR code.
+The rotating panel in the Scene that cycles a Design Page's slides: for a fetched one its images, title and designer, then its QR code and the Plate preview; for a Link-only one only its QR code and the Plate preview.
 _Avoid_: Diashow, carousel, gallery
 
 **Plate preview**:
-The slicer's rendered image of what is on the plate being printed in the current Print Job, shown in the Scene's Slideshow for a Link-only Design Page, and alone when no Design Page is attached.
+The slicer's rendered image of what is on the plate being printed in the current Print Job, shown as a slide of the Slideshow, and alone when no Design Page is attached.
 _Avoid_: Thumbnail, cover, plate image
 
 **Spool Panel**:
@@ -63,9 +63,9 @@ The 3D object being printed, as created by its designer.
 _Avoid_: Model, 3D model, thing, part
 
 **Design Page**:
-A Design's public listing on a site such as MakerWorld, Printables or Thingiverse, with its own URL, images and stats.
+A Design's public listing on a site such as MakerWorld, Printables or Thingiverse, with its own URL and images.
 _Avoid_: Model page, model link, listing
 
 **Link-only Design Page**:
-A Design Page the app knows only the link of, because its site isn't fetched from or the fetch failed; the Scene shows its QR code but none of its images or stats.
+A Design Page the app knows only the link of, because its site isn't fetched from or the fetch failed; the Scene shows its QR code but none of its images or its title.
 _Avoid_: Unfetched page, page with no data, plain link

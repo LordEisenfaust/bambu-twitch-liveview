@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { png, pngSize, zip } from "./support/fake-ftps.ts";
 import { FakePrinter } from "./support/fake-printer.ts";
+import { STAND_IN_SITE, StandInDesignSite, standInUrl } from "./support/stand-in-design-site.ts";
 import { startTestApp, type TestApp } from "./support/test-app.ts";
 
 const X1C = { name: "X1C", ip: "127.0.0.1", serial: "00M09A350100123", accessCode: "31415926" };
@@ -17,9 +18,9 @@ describe("Plate preview fallback", () => {
     await printer?.stop();
   });
 
-  async function onlineScene() {
+  async function onlineScene(site?: StandInDesignSite) {
     printer = await FakePrinter.start({ serial: X1C.serial, accessCode: X1C.accessCode });
-    app = await startTestApp({ printerMqttPort: printer.port, printerFtpsPort: printer.ftpsPort });
+    app = await startTestApp({ printerMqttPort: printer.port, printerFtpsPort: printer.ftpsPort, extraDesignPageSources: site ? [site.source] : [] });
     const { id } = await app.addPrinter(X1C);
     const scene = app.sceneStates(id);
     await scene.waitFor((s) => s.connection === "online");
@@ -57,6 +58,26 @@ describe("Plate preview fallback", () => {
     const state = await scene.waitFor((s) => !!s.designPage);
     expect(state.slideshow).toEqual({ slides: [{ type: "qr" }, { type: "plate-preview", url: state.platePreview }] });
     expect(await image(state.platePreview)).toEqual({ status: 200, type: "image/png", body: PLATE_1_PNG });
+  });
+
+  it("a fetched Design Page → the Slideshow shows its images, title, QR code, then the Plate preview", async () => {
+    const site = new StandInDesignSite();
+    site.serve(1400373, { title: "Seed Starter", designer: "Meyui", images: ["https://img.test/cover.png", "https://img.test/2.png"] });
+    const { id, scene } = await onlineScene(site);
+    printer.files.set("/cache/benchy.gcode.3mf", zip({ "Metadata/plate_1.png": PLATE_1_PNG }));
+    await printer.report({ gcode_state: "RUNNING", subtask_name: "benchy", mc_percent: 1 });
+    await scene.waitFor((s) => !!s.platePreview);
+
+    await app.attachDesignPage(id, standInUrl(1400373));
+
+    const state = await scene.waitFor((s) => s.designPage?.status === "fetched");
+    expect(state.slideshow.slides).toEqual([
+      { type: "image", url: "https://img.test/cover.png" },
+      { type: "image", url: "https://img.test/2.png" },
+      { type: "title", title: "Seed Starter", designer: "Meyui", site: STAND_IN_SITE },
+      { type: "qr" },
+      { type: "plate-preview", url: state.platePreview },
+    ]);
   });
 
   it("the preview is cropped to what's visible on the plate, plus a margin of about 5 %", async () => {
