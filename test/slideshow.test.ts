@@ -14,13 +14,9 @@ const DESIGN: Design = {
   title: "Self Watering Seed Starter",
   designer: "Meyui",
   images: IMAGES,
-  stats: [
-    { kind: "likes", count: 13979 },
-    { kind: "downloads", count: 17569 },
-    { kind: "makes", count: 11220 },
-  ],
 };
-const STATS = { type: "stats", stats: DESIGN.stats };
+// The QR code slide ends a fetched Design Page's Slideshow when there is no Plate preview.
+const QR = { type: "qr" };
 // A Link-only Design Page's Slideshow when there is no Plate preview (these tests' Printer has no print file).
 const QR_ONLY = { slides: [{ type: "qr" }] };
 
@@ -64,7 +60,7 @@ describe("Slideshow", () => {
     expect(state.slideshow.slides).toEqual([
       ...IMAGES.map((url) => ({ type: "image", url })),
       { type: "title", title: "Self Watering Seed Starter", designer: "Meyui", site: STAND_IN_SITE },
-      STATS,
+      QR,
     ]);
     expect(site.requests).toEqual(["1400373"]);
   });
@@ -77,6 +73,19 @@ describe("Slideshow", () => {
 
     await fetchedOnControlPage();
     expect(await controlDesignPage()).toMatchObject({ url: SEED_STARTER, fetch: "fetched", error: null, title: "Self Watering Seed Starter", imageCount: 3 });
+  });
+
+  it("a Design with more than 5 images keeps only the first 5, on the Scene and on the Control Page", async () => {
+    const { id, scene } = await printing();
+    const seven = Array.from({ length: 7 }, (_, i) => `https://img.test/${i + 1}.png`);
+    site.serve(1400373, { ...DESIGN, images: seven });
+
+    await app.attachDesignPage(id, SEED_STARTER);
+
+    const state = await scene.waitFor((s) => s.designPage?.status === "fetched");
+    expect(state.slideshow.slides.filter((s: { type: string }) => s.type === "image")).toEqual(seven.slice(0, 5).map((url) => ({ type: "image", url })));
+    await fetchedOnControlPage();
+    expect(await controlDesignPage()).toMatchObject({ imageCount: 5 });
   });
 
   it("a failed fetch leaves a link-only Design Page; the error shows only on the Control Page", async () => {
@@ -110,7 +119,7 @@ describe("Slideshow", () => {
     expect(res.status).toBe(200);
     const state = await scene.waitFor((s) => s.designPage?.status === "fetched");
     expect(state.designPage).toMatchObject({ status: "fetched", url: SEED_STARTER });
-    expect(state.slideshow.slides.at(-1)).toEqual(STATS);
+    expect(state.slideshow.slides.at(-1)).toEqual(QR);
     await fetchedOnControlPage();
     expect(site.requests).toHaveLength(2);
   });
@@ -199,7 +208,7 @@ describe("Slideshow", () => {
 
     await printer.report({ gcode_state: "RUNNING", subtask_name: "seed starter", mc_percent: 1 });
     const started = await scene.waitFor((s) => s.printJobName === "seed starter");
-    expect(started.slideshow.slides.at(-1)).toEqual(STATS);
+    expect(started.slideshow.slides.at(-1)).toEqual(QR);
     expect(site.requests).toHaveLength(1);
   });
 
@@ -211,7 +220,7 @@ describe("Slideshow", () => {
 
     await printer.report({ gcode_state: "FINISH", mc_percent: 100 });
     const done = await scene.waitFor((s) => s.card === "done");
-    expect(done.slideshow.slides.at(-1)).toEqual(STATS);
+    expect(done.slideshow.slides.at(-1)).toEqual(QR);
     await app.stop();
 
     app = await start(app.configDir);

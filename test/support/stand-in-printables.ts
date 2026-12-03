@@ -68,9 +68,6 @@ export class StandInPrintables {
 export const BENCHY: PrintablesDesign = {
   name: "3D BENCHY",
   user: { publicUsername: "Prusa Research" },
-  likesCount: 23045,
-  downloadCount: 608158,
-  makesCount: 9148,
   image: { filePath: "media/prints/3161/images/20206_70fde6a0/benchy.jpg" },
   images: [{ filePath: "media/prints/3161/images/20206_70fde6a0/benchy.jpg" }, { filePath: "media/prints/3161/images/20205_d6fc9f43/benchy-02.jpg" }],
 };

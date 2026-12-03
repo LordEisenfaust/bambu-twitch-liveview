@@ -111,8 +111,7 @@ rounded:
   pill: "99px"
   control: "10px"
   ui-platter: "18px"
-  stat-icon: "20px"
-  qr: "22px"
+  qr: "26px"
   platter: "32px"
   card: "36px"
   round: "50%"
@@ -146,16 +145,11 @@ components:
     textColor: "{colors.text}"
     rounded: "{rounded.card}"
     padding: "28px 40px 30px 28px"
-  stat-icon:
-    backgroundColor: "{colors.platter-raised}"
-    textColor: "{colors.muted}"
-    rounded: "{rounded.stat-icon}"
-    size: "64px"
   qr-tile:
     backgroundColor: "{colors.qr-white}"
     rounded: "{rounded.qr}"
-    padding: "14px"
-    size: "236px"
+    padding: "18px"
+    size: "up to 400px"
   ui-platter:
     backgroundColor: "{colors.platter}"
     rounded: "{rounded.ui-platter}"
@@ -239,8 +233,8 @@ A graphite-and-white palette with a single blue voice and four reserved state co
 ### Neutral
 - **Column Black** (`column`): the Scene's column and both pages' background; also the "Drucker wurde entfernt" takeover and the primary button's text.
 - **Field Black** (`field`): input grounds on the Control Page, a step darker than the platter so a field reads as a hole in it.
-- **Graphite Platter** (`platter`): the Scene's three panels and the Slideshow's slide ground; every section on the Control Page.
-- **Raised Graphite** (`platter-raised`): tiles inside a platter: stat icons, the Scene-URL tile, secondary and danger buttons. **Raised Hover** (`raised-hover`) is its hover step.
+- **Graphite Platter** (`platter`): the Scene's two panels (progress and middle) and the Slideshow's slide ground; every section on the Control Page.
+- **Raised Graphite** (`platter-raised`): tiles inside a platter: the Scene-URL tile, secondary and danger buttons. **Raised Hover** (`raised-hover`) is its hover step.
 - **Track Grey** (`track`): the empty bar track, the 2px hairline above the Scene's facts row, the 1px group rules and input borders on the Control Page. **Track Hover** (`field-border-hover`) is the input border on hover.
 - **Paper White** (`text`): all primary numbers and words; the primary button ground. **Pressed White** (`text-hover`) is that button on hover.
 - **Muted Grey** (`muted`): keys, units, Printer name, secondary lines, field labels, read-only values.
@@ -268,8 +262,8 @@ A graphite-and-white palette with a single blue voice and four reserved state co
 - **Display** (600, 136px, line-height 1, -0.04em): the percent numeral. The "%" sits beside it at 60px, weight 500, muted.
 - **Finish** (600, 60px, -0.02em): the "Fertig um" clock time; deliberately larger than "Noch".
 - **Headline** (700, 56px, -0.03em): the state-card title. One line, never wraps. The empty-progress title is the same voice at 48px.
-- **Title** (700, 40px, -0.02em, at most two lines): the Slideshow title slide; the QR platter's "Zum Design" is 38px in the same voice.
-- **Value** (600, 40px, -0.02em): "Noch" remaining time, Slideshow stat numbers.
+- **Title** (700, 40px, -0.02em, at most two lines): the Slideshow title slide; the QR slide's "Zum Design" is 38px in the same voice.
+- **Value** (600, 40px, -0.02em): "Noch" remaining time.
 - **Fact** (600, 30px): Schicht, Düse, Bett values. The Print Job name is 32px at this weight.
 - **Body** (500, 24–28px, muted): state-card line, designer line, empty-progress explanation.
 - **Label** (500, 22px): status word and Printer name in the progress head, short URL, slide source.
@@ -291,7 +285,7 @@ A graphite-and-white palette with a single blue voice and four reserved state co
 
 ## Layout
 
-**Scene.** A fixed 1920×1080 stage, no responsive behaviour. Camera at left 0, 1340×1080, video `object-fit: cover`. Column at left 1340, 580×1080, padded 24px, a vertical flex stack with 16px gaps: progress platter (content height), middle platter (flex 1, takes the remainder), QR platter (content height, hidden without a Design Page and for a Link-only Design Page, whose Slideshow carries the QR code).
+**Scene.** A fixed 1920×1080 stage, no responsive behaviour. Camera at left 0, 1340×1080, video `object-fit: cover`. Column at left 1340, 580×1080, padded 24px, a vertical flex stack with 16px gaps: progress platter (content height), middle platter (flex 1, takes the remainder down to the bottom). There is no QR platter: the QR code is a slide of the Slideshow.
 
 Inside the progress platter: head row (status left, Printer name right, ellipsised), percent, bar, then a two-column "when" grid (Fertig um / Noch, 20px gap, bottom-aligned) and a three-column facts grid (1.3fr 1fr 1fr, 20px gap) under a 2px Track Grey hairline. Vertical rhythm inside the platter runs at 18–26px steps.
 
@@ -313,10 +307,10 @@ Flat and tonal at both scales. Platters separate from the column by lightness al
 
 ## Shapes
 
-Large continuous radii in a nested scale, inner always smaller than outer. Broadcast: state card 36px, platters 32px, QR tile 22px, stat-icon tiles 20px. UI: platters 18px, inputs, buttons and the Scene-URL tile 10px. Bars and bar fills are fully pill-shaped (99px) at both scales; the state icon is a full circle. Containers carry no borders. The only rules are track-coloured: the 2px divider above the Scene's facts row, and the Control Page's 1px group rules and 1px input outline.
+Large continuous radii in a nested scale, inner always smaller than outer. Broadcast: state card 36px, platters 32px, QR tile 26px. UI: platters 18px, inputs, buttons and the Scene-URL tile 10px. Bars and bar fills are fully pill-shaped (99px) at both scales; the state icon is a full circle. Containers carry no borders. The only rules are track-coloured: the 2px divider above the Scene's facts row, and the Control Page's 1px group rules and 1px input outline.
 
 ### Icons
-Drawn inline SVG symbols in a per-page sprite on a 24×24 viewBox: 2px round-capped, round-joined strokes in `currentColor`, sized by `font-size` (1em box). Scene: `i-pause`, `i-x`, `i-check`, `i-printer`, `i-offline`, `i-camera-off`, `i-heart`, `i-download`, `i-make`; the pause symbol is two filled rounded bars. Control Page: `i-dot` (a filled 5-radius circle, the connected marker), `i-sync`, `i-offline`, `i-alert`, `i-camera-off`, at 15px beside 13px text. Shared symbols are drawn identically on both pages. No icon fonts, no emoji, no text glyphs as icons.
+Drawn inline SVG symbols in a per-page sprite on a 24×24 viewBox: 2px round-capped, round-joined strokes in `currentColor`, sized by `font-size` (1em box). Scene: `i-pause`, `i-x`, `i-check`, `i-printer`, `i-offline`, `i-camera-off`; the pause symbol is two filled rounded bars. Control Page: `i-dot` (a filled 5-radius circle, the connected marker), `i-sync`, `i-offline`, `i-alert`, `i-camera-off`, at 15px beside 13px text. Shared symbols are drawn identically on both pages. No icon fonts, no emoji, no text glyphs as icons.
 
 ## Components
 
@@ -325,7 +319,7 @@ Drawn inline SVG symbols in a per-page sprite on a 24×24 viewBox: 2px round-cap
 - **Corner Style:** 32px on the Scene, 18px on the Control Page.
 - **Background:** Graphite Platter.
 - **Shadow Strategy:** none (The Flat Column Rule).
-- **Internal Padding:** Scene 26px 30px 30px for progress, 28px 30px 30px for the Print Job panel, 20px for the QR platter; Control Page 16px.
+- **Internal Padding:** Scene 26px 30px 30px for progress, 28px 30px 30px for the Print Job panel; Control Page 16px.
 
 ### Progress Bar
 - Scene: 14px tall; Control Page: 6px tall. Track Grey pill; fill is a pill in the current `--status` colour (Live Blue while printing). Width animates over 0.8s on the expo ease-out. Solid colour only.
@@ -349,12 +343,11 @@ Drawn inline SVG symbols in a per-page sprite on a 24×24 viewBox: 2px round-cap
 - **Colour:** the Spools are the only free colours in the system; they are data, not decoration.
 
 ### Slideshow
-- Fills the middle platter. Slides cross-fade over 0.9s; each shows 6 s, the QR slide 10 s. A Link-only Design Page's Slideshow is the QR slide, then the Plate preview slide (looks exactly like the Plate preview alone: contained, padded 28px 30px 30px, no scale). Image slides cover the platter and settle from 1.06 to 1.0 scale over 7s linear. Title slide: Title type, "von {designer}" at 26px/500, "auf MakerWorld" muted 22px. Stats slide: three stat tiles (64px Raised Graphite tile, 20px radius, 32px muted icon; Value number; 20px muted label: Likes, Downloads, Mal gedruckt).
+- Fills the middle platter. Slides cross-fade over 0.9s; each shows 6 s, the QR slide 10 s. A fetched Design Page's Slideshow is up to 5 image slides, the title slide, the QR slide, then the Plate preview slide; a Link-only one only the QR slide and the Plate preview slide. Image slides cover the platter and settle from 1.06 to 1.0 scale over 7s linear. Title slide: Title type, "von {designer}" at 26px/500, "auf Printables" muted 22px. Plate preview slide: looks exactly like the Plate preview alone (contained, padded 28px 30px 30px, no scale).
 
 ### QR Tile
 - **Character:** the one thing viewers can act on.
-- 236px white tile, 22px radius, 14px quiet zone, next to "Zum Design" (38px/700), "Mit dem Handy scannen" (21px muted) and the short URL (22px/500 Paper White, max two lines, breaks only after a slash, language segment and slug removed).
-- **QR slide** (Link-only Design Page): the same tile, title, hint and short URL stacked and centred in the middle platter; the tile grows to what the platter's height leaves (up to 400px, 26px radius, 18px quiet zone).
+- Shown only as the **QR slide** of the Slideshow: a white tile (up to 400px, as large as the platter's height leaves; 26px radius, 18px quiet zone) over "Zum Design" (38px/700), "Mit dem Handy scannen" (21px muted) and the short URL (22px/500 Paper White, max two lines, breaks only after a slash, language segment and slug removed), stacked and centred.
 
 ### Camera Placeholder
 - Under the video: a 64px camera-off icon at 1.5px stroke over "Kamera nicht verbunden", 28px/500 in Faint Grey, centred.
@@ -397,7 +390,7 @@ Drawn inline SVG symbols in a per-page sprite on a 24×24 viewBox: 2px round-cap
 - **Do** keep red for errors, destructive actions and an unavailable camera relay; connecting and unreachable are grey.
 - **Do** set units at 0.62em, weight 500, muted, beside their number on the Scene.
 - **Do** keep every figure tabular and every word in the chosen Language, sentence case.
-- **Do** nest radii: card 36px > platter 32px > QR 22px > tile 20px on the Scene; platter 18px > control 10px on the Control Page.
+- **Do** nest radii: card 36px > platter 32px > QR 26px on the Scene; platter 18px > control 10px on the Control Page.
 - **Do** use the expo ease-out (`cubic-bezier(.16, 1, .3, 1)`) for entrances and value changes; UI state changes take 0.15s ease.
 - **Do** say why in words when numbers are missing, instead of showing dashes.
 - **Do** confirm destructive actions inline on the Control Page; never rely on a native dialog.

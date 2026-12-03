@@ -76,7 +76,6 @@ describe("The Scene's middle panel", () => {
     await expect.poll(() => shownSlide(page)).toBe("qr");
     expect(await page.locator(".slide.on .qr-code svg").isVisible()).toBe(true);
     expect(await page.locator(".slide.on .short-url").textContent()).toBe("makerworld.com/models/1400373");
-    expect(await page.locator("#qr").isVisible()).toBe(false);
     expect(await page.locator("#print-job-panel").isVisible()).toBe(false);
     await page.clock.runFor(8000);
     expect(await shownSlide(page)).toBe("qr");
@@ -107,12 +106,11 @@ describe("The Scene's middle panel", () => {
     expect(await shownSlide(page)).toBe("qr");
     expect(await page.locator(".slide").count()).toBe(1);
     expect(await page.locator("#print-job").isVisible()).toBe(false);
-    expect(await page.locator("#qr").isVisible()).toBe(false);
   });
 
-  it("a fetched Design Page keeps its Slideshow in the middle and the QR code at the bottom", async () => {
+  it("a fetched Design Page: its images and title, then its QR code as a slide; no QR card at the bottom", async () => {
     const site = new StandInDesignSite();
-    site.serve(1400373, { title: "Seed Starter", designer: "Meyui", images: ["https://img.test/cover.png"], stats: [] });
+    site.serve(1400373, { title: "Seed Starter", designer: "Meyui", images: ["https://img.test/cover.png"] });
     const { id, scene, page } = await printing({ extraDesignPageSources: [site.source] });
     await printer!.report({ gcode_state: "RUNNING", subtask_name: "seed starter", mc_percent: 1 });
     await scene.waitFor((s) => s.printJobName === "seed starter");
@@ -120,7 +118,11 @@ describe("The Scene's middle panel", () => {
     await app!.attachDesignPage(id, standInUrl(1400373));
 
     await expect.poll(() => shownSlide(page)).toBe("image");
-    expect(await page.locator("#qr").isVisible()).toBe(true);
-    expect(await page.locator(".slide[data-slide=qr]").count()).toBe(0);
+    expect(await page.locator("#qr").count()).toBe(0);
+    await page.clock.runFor(6100);
+    expect(await shownSlide(page)).toBe("title");
+    await page.clock.runFor(6000);
+    expect(await shownSlide(page)).toBe("qr");
+    expect(await page.locator(".slide.on .short-url").textContent()).toBe("designs.test/1400373");
   });
 });

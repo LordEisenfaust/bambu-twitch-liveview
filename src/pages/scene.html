@@ -69,8 +69,7 @@
   .facts { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 20px; margin-top: 22px; padding-top: 22px; border-top: 2px solid var(--track); }
   .facts .value { font-size: 30px; font-weight: 600; margin-top: 2px; white-space: nowrap; }
 
-  /* Middle panel: the Slideshow, else the Plate preview filling the panel, else the Print Job name.
-     For a Link-only Design Page the Slideshow is its QR code and Plate preview, and the QR platter is hidden. */
+  /* Middle panel, down to the bottom of the column: the Slideshow, else the Plate preview filling the panel, else the Print Job name. */
   .middle { flex: 1; min-height: 0; position: relative; overflow: hidden; }
   .slides { position: absolute; inset: 0; }
   .slides[hidden], .print-job-panel[hidden] { display: none; }
@@ -81,31 +80,22 @@
   .slide-title { font-size: 40px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .slide-designer { font-size: 26px; font-weight: 500; margin-top: 12px; }
   .slide-source { font-size: 22px; color: var(--muted); margin-top: 6px; }
-  .stats { display: grid; grid-template-columns: repeat(var(--stats, 3), 1fr); gap: 12px; width: 100%; }
-  .stat { display: flex; flex-direction: column; align-items: center; }
-  .stat-icon { width: 64px; height: 64px; border-radius: 20px; background: var(--platter-raised); display: grid; place-items: center; font-size: 32px; color: var(--muted); margin-bottom: 18px; }
-  .stat-value { font-size: 40px; font-weight: 600; letter-spacing: -.02em; line-height: 1; }
-  .stat-label { font-size: 20px; color: var(--muted); margin-top: 8px; }
   .slide.slide-plate { display: flex; padding: 28px 30px 30px; }
   .slide.slide-plate img, .slide.on.slide-plate img { position: static; flex: 1; min-width: 0; height: 100%; object-fit: contain; transform: none; transition: none; }
   /* The QR code as large as the panel allows (up to 400px), leaving room below for its title, hint and a short URL of up to two lines. */
   .slide.slide-qr { container-type: size; padding: 24px 30px; }
   .qr-slide { display: flex; flex-direction: column; align-items: center; }
-  .qr-slide .qr-code { --size: min(400px, 100cqh - 176px); width: var(--size); height: var(--size); border-radius: 26px; padding: 18px; margin-bottom: 18px; }
-  .qr-slide .short-url { margin-top: 8px; }
   .print-job-panel { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; padding: 28px 30px 30px; gap: 18px; }
   .plate-preview { flex: 1; min-height: 0; width: 100%; object-fit: contain; }
   .plate-preview[hidden], .print-job[hidden] { display: none; }
   .print-job { font-size: 32px; font-weight: 600; letter-spacing: -.01em; line-height: 1.2; text-wrap: balance; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; flex: none; }
 
-  /* QR code: the one thing viewers can act on. */
-  .qr { padding: 20px; display: flex; gap: 24px; align-items: center; }
-  .qr[hidden] { display: none; }
-  .qr-code { flex: none; width: 236px; height: 236px; background: #fff; border-radius: 22px; padding: 14px; }
-  .qr-code svg { display: block; width: 100%; height: 100%; }
+  /* QR code slide: the one thing viewers can act on. */
+  .slide-qr .qr-code { --size: min(400px, 100cqh - 176px); width: var(--size); height: var(--size); background: #fff; border-radius: 26px; padding: 18px; margin-bottom: 18px; }
+  .slide-qr .qr-code svg { display: block; width: 100%; height: 100%; }
   .qr-title { font-size: 38px; font-weight: 700; letter-spacing: -.02em; }
   .qr-hint { font-size: 21px; color: var(--muted); margin-top: 4px; }
-  .short-url { font-size: 22px; font-weight: 500; color: var(--text); overflow-wrap: break-word; margin-top: 14px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .short-url { font-size: 22px; font-weight: 500; color: var(--text); overflow-wrap: break-word; margin-top: 8px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 
   #removed { position: absolute; inset: 0; display: none; place-items: center; background: var(--column); color: var(--muted); font-size: 40px; font-weight: 500; }
 
@@ -150,9 +140,6 @@
   <symbol id="i-printer" viewBox="0 0 24 24"><path d="M4 3h16v18H4zM4 7h16M10 7v4M8.5 11h3l-1.5 2zM7 17.5h10"/></symbol>
   <symbol id="i-offline" viewBox="0 0 24 24"><path d="M2 8.5a15 15 0 0 1 4.2-2.6M10 5.1A15 15 0 0 1 22 8.5M5.5 12.3a10 10 0 0 1 3.4-1.9M14.6 10.6a10 10 0 0 1 3.9 1.7M9 16a5 5 0 0 1 6 0M12 19.5h.01M3 3l18 18"/></symbol>
   <symbol id="i-camera-off" viewBox="0 0 24 24"><path d="M3 3l18 18M9.5 5H15l2 2h2a2 2 0 0 1 2 2v8M17 19H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1M9.6 10.6a3 3 0 0 0 4.2 4.2"/></symbol>
-  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 7.5 2.8C19.5 15.4 12 20 12 20z"/></symbol>
-  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 4.5 5-4.5M5 20h14"/></symbol>
-  <symbol id="i-make" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></symbol>
 </svg>
 <div id="stage">
   <div class="camera">
@@ -191,7 +178,6 @@
       <div id="print-job-panel" class="print-job-panel"><img id="plate-preview" class="plate-preview" alt="" hidden><div id="print-job" class="print-job"></div></div>
       <div id="slides" class="slides" hidden></div>
     </div>
-    <div id="qr" class="platter qr" hidden><div id="qr-code" class="qr-code"></div><div><div class="qr-title" data-text="scene.qrTitle"></div><div class="qr-hint" data-text="scene.qrHint"></div><div id="short-url" class="short-url"></div></div></div>
   </div>
   <div id="removed"></div>
 </div>
@@ -219,7 +205,6 @@
     ? `${Math.floor(min / 60)}${unit(` ${t("scene.hours")} `)}${min % 60}${unit(` ${t("scene.minutes")}`)}`
     : `${min}${unit(` ${t("scene.minutes")}`)}`);
   const clock = (iso) => new Date(iso).toLocaleTimeString(language.format, { hour: "2-digit", minute: "2-digit" });
-  const icon = (name) => `<svg class="icon"><use href="#i-${name}"/></svg>`;
 
   // State words and colours; every colour comes with a word (and on the cards an icon).
   const STATES = {
@@ -236,7 +221,6 @@
     $("printer").textContent = state.printer.name;
     renderStatus(state);
     renderMiddlePanel(state);
-    renderDesignPage(state.designPage, state.slideshow);
     const p = state.progress;
     $("progress").classList.toggle("empty", !p);
     renderEmptyProgress(state);
@@ -301,17 +285,7 @@
   let slideIndex = 0;
   let slideShownAt = 0;
   let slideTimer = null;
-  const count = (n) => n.toLocaleString(language.format);
-  // The icon and text of each kind of stat a site may count (the server's StatKind).
-  const STAT_KINDS = {
-    likes: ["heart", "scene.stat.likes"],
-    downloads: ["download", "scene.stat.downloads"],
-    makes: ["make", "scene.stat.makes"],
-  };
-  function statHtml(stat) {
-    const [name, label] = STAT_KINDS[stat.kind];
-    return `<div class="stat"><div class="stat-icon">${icon(name)}</div><div><div class="stat-value">${count(stat.count)}</div><div class="stat-label">${esc(t(label))}</div></div></div>`;
-  }
+  // The short URL is the one the server gives for the Design Page's site, as read off the stream; the QR code keeps the full URL.
   // Line breaks only after a slash, never inside a word or number.
   const shortUrlHtml = (page) => esc(page.shortUrl).replace(/\//g, "/<wbr>");
   function slideHtml(slide, page) {
@@ -320,13 +294,9 @@
     if (slide.type === "qr") {
       return `<div class="qr-slide"><div class="qr-code">${page.qrSvg}</div><div class="qr-title">${esc(t("scene.qrTitle"))}</div><div class="qr-hint">${esc(t("scene.qrHint"))}</div><div class="short-url">${shortUrlHtml(page)}</div></div>`;
     }
-    if (slide.type === "title") {
-      // The site's name is its own in every Language; only "on {site}" is translated.
-      const site = slide.site ? `<div class="slide-source">${esc(t("scene.slide.onSite", { site: slide.site }))}</div>` : "";
-      return `<div><div class="slide-title">${esc(slide.title)}</div><div class="slide-designer">${esc(t("scene.slide.by", { designer: slide.designer }))}</div>${site}</div>`;
-    }
-    const stats = slide.stats.filter((stat) => STAT_KINDS[stat.kind]);
-    return `<div class="stats" style="--stats: ${stats.length}">${stats.map(statHtml).join("")}</div>`;
+    // The title slide. The site's name is its own in every Language; only "on {site}" is translated.
+    const site = slide.site ? `<div class="slide-source">${esc(t("scene.slide.onSite", { site: slide.site }))}</div>` : "";
+    return `<div><div class="slide-title">${esc(slide.title)}</div><div class="slide-designer">${esc(t("scene.slide.by", { designer: slide.designer }))}</div>${site}</div>`;
   }
   const SLIDE_CLASS = { "plate-preview": " slide-plate", qr: " slide-qr" };
   const slideElement = (slide, page) => `<div class="slide${SLIDE_CLASS[slide.type] ?? ""}" data-slide="${slide.type}">${slideHtml(slide, page)}</div>`;
@@ -362,17 +332,6 @@
     slides[slideIndex].classList.add("on");
     slideShownAt = Date.now();
     scheduleNextSlide();
-  }
-
-  // The bottom card: QR code and short URL whenever a Design Page is attached,
-  // unless its Slideshow already shows them (a Link-only Design Page's).
-  let shownQr = null;
-  // The short URL is the one the server gives for the Design Page's site, as read off the stream; the QR code keeps the full URL.
-  function renderDesignPage(page, slideshow) {
-    $("qr").hidden = !page || !!slideshow?.slides.some((s) => s.type === "qr");
-    if (!page) return;
-    if (shownQr !== page.qrSvg) $("qr-code").innerHTML = shownQr = page.qrSvg;
-    $("short-url").innerHTML = shortUrlHtml(page);
   }
 
   // The Spool Panel: one AMS at a time, crossfading to the next every 6 s when

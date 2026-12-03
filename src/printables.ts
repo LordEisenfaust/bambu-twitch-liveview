@@ -14,9 +14,6 @@ const DESIGN_QUERY = `query PrintablesDesign($id: ID!) {
   print(id: $id) {
     name
     user { publicUsername }
-    likesCount
-    downloadCount
-    makesCount
     image { filePath }
     images { filePath }
   }
@@ -26,9 +23,6 @@ const DESIGN_QUERY = `query PrintablesDesign($id: ID!) {
 export interface PrintablesDesign {
   name: string;
   user: { publicUsername: string };
-  likesCount: number;
-  downloadCount: number;
-  makesCount: number;
   image: { filePath: string } | null;
   images: Array<{ filePath: string }>;
 }
@@ -93,20 +87,13 @@ export class PrintablesSource implements DesignPageSource {
   /** The Design as the Slideshow shows it; throws if the answer lacks a field it needs. */
   private design(found: PrintablesDesign): Design {
     const imagePaths = [found.image, ...found.images].filter((image) => image !== null).map((image) => image.filePath);
-    const stats = { likes: found.likesCount, downloads: found.downloadCount, makes: found.makesCount };
     if (typeof found.name !== "string" || typeof found.user.publicUsername !== "string" || imagePaths.some((path) => typeof path !== "string")) {
       throw new Error("missing field");
     }
-    if (Object.values(stats).some((count) => typeof count !== "number")) throw new Error("missing count");
     return {
       title: found.name,
       designer: found.user.publicUsername,
       images: [...new Set(imagePaths)].map((path) => this.mediaUrl + path),
-      stats: [
-        { kind: "likes", count: stats.likes },
-        { kind: "downloads", count: stats.downloads },
-        { kind: "makes", count: stats.makes },
-      ],
     };
   }
 }
