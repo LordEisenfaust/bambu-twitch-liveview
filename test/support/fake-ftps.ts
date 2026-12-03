@@ -6,7 +6,7 @@
 import { randomBytes } from "node:crypto";
 import { createServer, type Server, type TLSSocket } from "node:tls";
 import type { AddressInfo } from "node:net";
-import { deflateRawSync } from "node:zlib";
+import { deflateRawSync, deflateSync } from "node:zlib";
 
 export interface FakeFtpsOptions {
   key: string;
@@ -189,4 +189,31 @@ function crc32(data: Buffer): number {
     for (let i = 0; i < 8; i++) crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
   }
   return ~crc >>> 0;
+}
+
+/** An RGBA PNG whose pixel at (x, y) is `paint(x, y)` as [r, g, b, a], like a slicer's plate preview. */
+export function png(width: number, height: number, paint: (x: number, y: number) => [number, number, number, number]): Buffer {
+  const rows = Buffer.alloc(height * (1 + width * 4));
+  for (let y = 0; y < height; y++) {
+    const row = y * (1 + width * 4);
+    for (let x = 0; x < width; x++) Buffer.from(paint(x, y)).copy(rows, row + 1 + x * 4);
+  }
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 6, 0, 0, 0], 8);
+  return Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n", "latin1"), chunk("IHDR", header), chunk("IDAT", deflateSync(rows)), chunk("IEND", Buffer.alloc(0))]);
+}
+
+/** A PNG's width and height, from its header. */
+export function pngSize(image: Buffer): { width: number; height: number } {
+  return { width: image.readUInt32BE(16), height: image.readUInt32BE(20) };
+}
+
+function chunk(type: string, data: Buffer): Buffer {
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(data.length);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(Buffer.concat([Buffer.from(type, "latin1"), data])));
+  return Buffer.concat([length, Buffer.from(type, "latin1"), data, crc]);
 }

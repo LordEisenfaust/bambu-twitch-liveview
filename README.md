@@ -34,7 +34,7 @@ The camera is relayed inside the app by [go2rtc](https://github.com/AlexxIT/go2r
 
 Without go2rtc the app still runs; the Control Page says the camera relay is unavailable and the Scene shows no camera. On the Printer, enable "LAN Only Liveview" (Settings › Network); the camera is read from `rtsps://<ip>:322/streaming/live/1`.
 
-When there's no Slideshow, the Scene shows the current plate's preview image next to the Print Job name. The app reads it once per Print Job from the print file (`.3mf`) on the Printer over its local FTPS server (port 990, user `bblp`, LAN access code). If it can't, the Scene shows the Print Job name only; the reason goes to the app's console.
+When there's no Slideshow, the Scene's middle panel shows the Plate preview: the slicer's image of what's on the plate being printed, cropped to what's visible so it fills the panel. The app reads it once per Print Job from the print file (`.3mf`) on the Printer over its local FTPS server (port 990, user `bblp`, LAN access code). The print file is only there when the Print Job was stored on the Printer's SD card (sent from Bambu Studio, it lands in `/cache`). If the app can't read it, the panel shows the Print Job name instead; the reason goes to the app's console.
 
 Settings (environment variables):
 
