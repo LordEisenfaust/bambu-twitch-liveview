@@ -101,7 +101,7 @@ describe("The Language on the pages", () => {
     app = await startTestApp({ printerMqttPort: 1, extraDesignPageSources: [site.source] });
     const { id, sceneUrl } = await app.addPrinter(X1C);
     await app.attachDesignPage(id, standInUrl(1400373, "seed-starter"), "scene");
-    await app.sceneStates(id).waitFor((s) => s.slideshow !== null);
+    await app.sceneStates(id).waitFor((s) => s.designPage?.status === "fetched");
     await app.setLanguage("de");
 
     const scene = await open(sceneUrl);

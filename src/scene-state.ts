@@ -33,16 +33,17 @@ export interface SceneState {
   printJobName: string | null;
   progress: Progress | null;
   /**
-   * The Design Page for the bottom card (QR code + short URL); null hides the card.
+   * The Design Page for the QR code + short URL: the bottom card, or the QR slide of a Link-only one's Slideshow; null without one.
    * On the Done! and Printer idle cards it is the last finished Print Job's.
    */
   designPage: DesignPageView | null;
   /*
-   * The middle panel shows, in order of preference: the Slideshow when the
-   * Design Page was fetched; else the Plate preview alone, filling the panel;
-   * else the Print Job name.
+   * The middle panel shows, in order of preference: the Slideshow when a
+   * Design Page is attached (for a Link-only one its QR code and Plate
+   * preview, in place of the bottom card); else the Plate preview alone,
+   * filling the panel; else the Print Job name.
    */
-  /** The Slideshow, from the same Design Page as `designPage`; null unless that Design Page was fetched. */
+  /** The Slideshow, from the same Design Page as `designPage`; null without one. */
   slideshow: Slideshow | null;
   /**
    * URL of the plate preview image of the Print Job the Scene shows (the last
@@ -86,7 +87,7 @@ export function sceneState(
     printJobName: shown.name,
     progress: progressOf(live, clock),
     designPage: shown.designPage && designPageView(shown.designPage.page, shown.designPage.onAirUrl),
-    slideshow: shown.designPage && slideshowOf(shown.designPage.page, shown.designPage.site),
+    slideshow: shown.designPage && slideshowOf(shown.designPage.page, shown.designPage.site, shown.platePreview),
     platePreview: shown.platePreview,
     lastFinishedPrintJob: printJobs.lastFinished,
   };

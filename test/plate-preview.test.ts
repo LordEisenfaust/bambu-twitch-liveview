@@ -46,6 +46,19 @@ describe("Plate preview fallback", () => {
     expect(await image(state.platePreview)).toEqual({ status: 200, type: "image/png", body: PLATE_2_PNG });
   });
 
+  it("a Link-only Design Page → the Slideshow shows its QR code first, then the Plate preview", async () => {
+    const { id, scene } = await onlineScene();
+    printer.files.set("/cache/benchy.gcode.3mf", zip({ "Metadata/plate_1.png": PLATE_1_PNG }));
+    await printer.report({ gcode_state: "RUNNING", subtask_name: "benchy", mc_percent: 1 });
+    await scene.waitFor((s) => !!s.platePreview);
+
+    await app.attachDesignPage(id, "https://makerworld.com/en/models/1400373-seed-starter");
+
+    const state = await scene.waitFor((s) => !!s.designPage);
+    expect(state.slideshow).toEqual({ slides: [{ type: "qr" }, { type: "plate-preview", url: state.platePreview }] });
+    expect(await image(state.platePreview)).toEqual({ status: 200, type: "image/png", body: PLATE_1_PNG });
+  });
+
   it("the preview is cropped to what's visible on the plate, plus a margin of about 5 %", async () => {
     const { scene } = await onlineScene();
     // Like a slicer's render: a transparent plate with what's printed off-centre, at x 120–159 and y 50–69.

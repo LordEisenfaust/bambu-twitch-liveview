@@ -1,7 +1,7 @@
 // Design Pages: a pasted URL attached to a Print Job, and how the Scene shows
-// it (QR code + short URL, and the Slideshow once fetched). A pasted URL is a
-// "link only" Design Page; a Design Page source (design-page-sources.ts) may
-// turn it into a "fetched" one with the Design's data, keeping the same `url`.
+// it (QR code + short URL, and the Slideshow). A pasted URL is a "link only"
+// Design Page; a Design Page source (design-page-sources.ts) may turn it into
+// a "fetched" one with the Design's data, keeping the same `url`.
 import { message, MessageError } from "./message.ts";
 import QRCode from "qrcode";
 
@@ -43,7 +43,10 @@ export interface DesignPageView {
 export type Slide =
   | { type: "image"; url: string }
   | { type: "title"; title: string; designer: string; /** The site's name; null if no source handles it any more. */ site: string | null }
-  | { type: "stats"; stats: Stat[] };
+  | { type: "stats"; stats: Stat[] }
+  /** The Design Page's QR code and short URL (a Link-only Design Page's); the Scene takes them from its `designPage`. */
+  | { type: "qr" }
+  | { type: "plate-preview"; url: string };
 
 export interface Slideshow {
   slides: Slide[];
@@ -78,11 +81,15 @@ export function designPageView(page: DesignPage | null, onAirUrl: string): Desig
 }
 
 /**
- * The Slideshow for a fetched Design Page: its images, then title + designer
- * + site, then its stats (left out when it has none). Null unless fetched.
+ * The Slideshow of an attached Design Page. A fetched one: its images, then
+ * title + designer + site, then its stats (left out when it has none). A
+ * Link-only one: its QR code, then the Plate preview when there is one.
  */
-export function slideshowOf(page: DesignPage | null, site: string | null): Slideshow | null {
-  if (page?.status !== "fetched") return null;
+export function slideshowOf(page: DesignPage | null, site: string | null, platePreview: string | null): Slideshow | null {
+  if (!page) return null;
+  if (page.status === "link-only") {
+    return { slides: [{ type: "qr" }, ...(platePreview ? [{ type: "plate-preview", url: platePreview } as const] : [])] };
+  }
   const { design } = page;
   return {
     slides: [

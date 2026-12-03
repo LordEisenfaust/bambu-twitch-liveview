@@ -19,6 +19,8 @@ export interface FakeFtpsOptions {
   files: Map<string, Buffer>;
   /** Every path a client asked to download. */
   downloads: string[];
+  /** Each download waits for this before its file is sent. */
+  gate?: () => Promise<void>;
 }
 
 export class FakeFtps {
@@ -99,7 +101,8 @@ export class FakeFtps {
               reply("550 No such file");
               break;
             }
-            void pending.then((s) => {
+            void pending.then(async (s) => {
+              await this.options.gate?.();
               if (!s.isSessionReused()) {
                 s.destroy();
                 return void reply("522 SSL connection failed: session reuse required");

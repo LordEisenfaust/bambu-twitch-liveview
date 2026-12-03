@@ -36,9 +36,9 @@ Local only and all in one. The app talks only to the Printer on the local networ
 
 - Per Printer: its own Scene URL; live progress (percent, bar, layer x/y, remaining time, finish clock time, nozzle and bed temperature).
 - State cards over the camera, camera still visible behind: Paused, Print failed, Done! (with the Design that was printed), Printer idle (with the last finished Design, surviving a restart), Printer offline.
-- Design Page: any link gets a QR code and short URL; MakerWorld links also fill the Slideshow. No Design Page or a failed fetch shows the plate preview and Print Job name instead. Printables, Thingiverse and generic sources are planned (issues #4, #5, #6).
+- Design Page: any link gets a QR code and short URL; a fetched Design Page fills the Slideshow with its images, title and stats. A Link-only Design Page (MakerWorld, an unknown site, a failed fetch) gets a Slideshow that takes turns between the QR code and the Plate preview. No Design Page shows the Plate preview, else the Print Job name. Printables, Thingiverse and generic sources are planned (issues #4, #5, #6).
 - Planned: a side-by-side Scene for two Printers (#2), a `!model` chat command (#1).
-- Fixed Scene layout "A, Sidebar": camera ~70% on the left; right column with Print Job progress on top, Slideshow in the middle, QR code and short URL at the bottom. The current colours and fonts are placeholders (issue #7).
+- Fixed Scene layout "A, Sidebar": camera ~70% on the left; right column with Print Job progress on top, Slideshow in the middle, QR code and short URL at the bottom (inside the Slideshow for a Link-only Design Page). The current colours and fonts are placeholders (issue #7).
 - Terminology is fixed in `GLOSSARY.md` (Scene, Slideshow, Control Page, Printer, Print Job, Design, Design Page); use those words in code, docs and UI copy.
 - The Control Page uses the Scene's visual family at UI scale (decided 2026-12-02). Both pages show their text in the **Language** chosen on the Control Page (issue #20): English by default, German for the owner's channel. Every text lives in one JSON file per Language in `src/pages/languages/`; the server sends message codes the pages translate (ADR 0003). Only technical details inside messages (network errors, HTTP codes) and console logs stay English.
 
