@@ -295,7 +295,7 @@ A graphite-and-white palette with a single blue voice and four reserved state co
 
 Inside the progress platter: head row (status left, Printer name right, ellipsised), percent, bar, then a two-column "when" grid (Fertig um / Noch, 20px gap, bottom-aligned) and a three-column facts grid (1.3fr 1fr 1fr, 20px gap) under a 2px Track Grey hairline. Vertical rhythm inside the platter runs at 18–26px steps.
 
-State cards sit at 40px from the camera's left and bottom edges, max 780px wide, so they never cover the column or the centre of the print.
+State cards sit at 40px from the camera's left and bottom edges, max 780px wide, so they never cover the column or the centre of the print. The Spool Panel shares that corner: it sits there alone while a Print Job runs, stacks 16px above the Printer idle card between Print Jobs, and is hidden behind every other card.
 
 When there are no Print Job numbers, the progress platter hides percent, bar, when and facts and shows a two-line explanation (title + muted line) instead of dashes.
 
@@ -303,10 +303,10 @@ When there are no Print Job numbers, the progress platter hides percent, bar, wh
 
 ## Elevation & Depth
 
-Flat and tonal at both scales. Platters separate from the column by lightness alone (Column Black to Graphite Platter to Raised Graphite); fields sink one step below the platter (Field Black). The one lifted element is the Scene's state card, which floats over live video and needs to separate from any image behind it.
+Flat and tonal at both scales. Platters separate from the column by lightness alone (Column Black to Graphite Platter to Raised Graphite); fields sink one step below the platter (Field Black). The lifted elements are the Scene's state card and Spool Panel, which float over live video and needs to separate from any image behind it.
 
 ### Shadow Vocabulary
-- **Card float** (`box-shadow: 0 20px 60px rgba(0, 0, 0, .5)`): state cards over the camera only.
+- **Card float** (`box-shadow: 0 20px 60px rgba(0, 0, 0, .5)`): the state card and Spool Panel over the camera only.
 
 ### Named Rules
 **The Flat Column Rule.** Nothing in the Scene's column and nothing on the Control Page casts a shadow. Depth there is tonal.
@@ -340,6 +340,13 @@ Drawn inline SVG symbols in a per-page sprite on a 24×24 viewBox: 2px round-cap
 - **Anatomy:** 88px circle filled with the state colour, holding a 44px icon in State Ink; title in Headline type; optional muted 26px line clamped to two lines. When the line is empty the icon centres on the title.
 - **Motion:** enters over 0.6s on the expo ease-out from 16px lower, 0.97 scale and 10px blur; replays only when the card's state changes, never on a progress tick.
 - **States:** Pausiert, Druck fehlgeschlagen, Fertig!, Gerade kein Druck, Drucker offline.
+
+### Spool Panel
+- **Character:** which filament is printing and what else is loaded, as a small banner over the camera's lower-left corner.
+- **Shape:** 32px radius, the state card's background and card-float shadow; padded 22px 30px 22px 26px; enters like the state card.
+- **Anatomy:** one AMS at a time as a row of 64px circles 22px apart, filled with the Spool's colour (2px inner white hairline at 20% so dark Spools stay visible). The Loaded Spool gets a 4px Paper White ring 5px out. An empty slot is a 3px dashed Track Grey ring; a Spool the Printer knows nothing about is a Track Grey circle with a muted "?". On the right, "Eingelegt" in Key type over the Loaded Spool's material at 30px/600, max 300px wide; left out when nothing is loaded. With the external spool loaded only that one circle shows.
+- **Several AMS:** a muted 19px "AMS A" above the row and slideshow dots on the right (10px, Track Grey, the shown one Paper White); the AMS crossfade every 6 s over 0.9s on their own timer. The "Eingelegt" side stays put. With one AMS, no head row.
+- **Colour:** the Spools are the only free colours in the system; they are data, not decoration.
 
 ### Slideshow
 - Fills the middle platter. Slides cross-fade over 0.9s; each shows 6 s, the QR slide 10 s. A Link-only Design Page's Slideshow is the QR slide, then the Plate preview slide (looks exactly like the Plate preview alone: contained, padded 28px 30px 30px, no scale). Image slides cover the platter and settle from 1.06 to 1.0 scale over 7s linear. Title slide: Title type, "von {designer}" at 26px/500, "auf MakerWorld" muted 22px. Stats slide: three stat tiles (64px Raised Graphite tile, 20px radius, 32px muted icon; Value number; 20px muted label: Likes, Downloads, Mal gedruckt).

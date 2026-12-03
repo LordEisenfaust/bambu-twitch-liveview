@@ -36,6 +36,8 @@ Without go2rtc the app still runs; the Control Page says the camera relay is una
 
 With no Design Page attached, the Scene's middle panel shows the Plate preview: the slicer's image of what's on the plate being printed, cropped to what's visible so it fills the panel. With a Link-only Design Page it is one of the two slides of its Slideshow (see below). The app reads it once per Print Job from the print file (`.3mf`) on the Printer over its local FTPS server (port 990, user `bblp`, LAN access code). The print file is only there when the Print Job was stored on the Printer's SD card (sent from Bambu Studio, it lands in `/cache`). If the app can't read it, the panel shows the Print Job name instead; the reason goes to the app's console.
 
+The Spool Panel in the camera's lower-left corner shows the Spools in the Printer's AMS and marks the Loaded Spool, with its material. It reads them from the Printer's MQTT report, like the progress: colour and material come from what the Spool's RFID tag or Bambu Studio set for the slot, so a Spool without either shows as "?". With several AMS it takes turns between them; the external spool shows only while it is loaded.
+
 Settings (environment variables):
 
 - `PORT`: port of the Control Page and Scenes (default `4242`)

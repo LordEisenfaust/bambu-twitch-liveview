@@ -1,11 +1,13 @@
 // One read-only connection to a Printer's local MQTT broker (ADR 0001).
 // It subscribes to the Printer's reports, asks once per connect for a full
-// snapshot (`pushall`), and merges the delta reports into a full status.
+// snapshot (`pushall`), and merges the delta reports into a full status
+// (the AMS part by unit and slot, see spools.ts).
 // The only message it ever publishes is that `pushall` request.
 import mqtt, { type MqttClient } from "mqtt";
 import type { Clock } from "./clock.ts";
 import { message, type Message } from "./message.ts";
 import type { PrinterConfig } from "./printer-store.ts";
+import { mergeReport } from "./spools.ts";
 
 /** The merged `print` object of the Printer's reports. */
 export type PrinterStatus = Record<string, unknown>;
@@ -72,7 +74,7 @@ export class PrinterConnection {
       } catch {
         return;
       }
-      if (report.print) this.update({ status: { ...this.state.status, ...report.print } });
+      if (report.print) this.update({ status: mergeReport(this.state.status, report.print) });
     });
     this.client.on("error", (error) => this.update({ connection: "offline", error: describeError(error) }));
     this.client.on("close", () => {

@@ -18,6 +18,10 @@ _Avoid_: Diashow, carousel, gallery
 The slicer's rendered image of what is on the plate being printed in the current Print Job, shown in the Scene's Slideshow for a Link-only Design Page, and alone when no Design Page is attached.
 _Avoid_: Thumbnail, cover, plate image
 
+**Spool Panel**:
+The panel floating on the Scene's camera that shows a Printer's Spools, its Loaded Spool marked, cycling through its AMS when it has more than one; hidden while the state card shows.
+_Avoid_: Slideshow, AMS view, filament bar
+
 **Control Page**:
 The streamer-only page where Printers are set up and a Design Page is attached to a Print Job; never shown on stream.
 _Avoid_: Admin, dashboard, settings, dock
@@ -39,6 +43,18 @@ _Avoid_: Printer model, model
 **Print Job**:
 One run of a print on a Printer, from start to finish, failure or cancellation.
 _Avoid_: Print, task, job
+
+**AMS**:
+A unit attached to a Printer that holds up to four Spools and feeds the chosen one to the Printer; a Printer can have several, named A, B, C and D.
+_Avoid_: Feeder, filament system
+
+**Spool**:
+One roll of filament on a Printer, in a slot of its AMS or on its external holder, with a colour and a material such as "PLA Matte".
+_Avoid_: Colour, tray, slot, filament
+
+**Loaded Spool**:
+The Spool the Printer is feeding into its nozzle right now; it changes during a multi-colour Print Job.
+_Avoid_: Active spool, current colour, current filament
 
 ### Designs
 
