@@ -6,6 +6,7 @@ import type { DesignPageSite } from "./design-page-sources.ts";
 import type { Connection, PrinterConnectionState, PrinterStatus } from "./printer-connection.ts";
 import type { FinishedPrintJob } from "./print-jobs.ts";
 import { printJobState } from "./print-job-state.ts";
+import { spoolPanelOf, type SpoolPanel } from "./spools.ts";
 
 export interface Temperature {
   current: number;
@@ -52,6 +53,12 @@ export interface SceneState {
   platePreview: string | null;
   /** For the idle card. */
   lastFinishedPrintJob: FinishedPrintJob | null;
+  /**
+   * The Spool Panel on the camera; null while offline (its Spools would be
+   * stale), while the paused, failed or Done! card shows, and when the Printer
+   * reports no AMS and its external spool isn't loaded.
+   */
+  spoolPanel: SpoolPanel | null;
 }
 
 /**
@@ -80,16 +87,18 @@ export function sceneState(
   printJobs: PrintJobTracking,
   clock: Clock,
 ): SceneState {
+  const sceneCard = live.connection === "online" ? card(live.status, printJobs) : "offline";
   return {
     printer: { id: printer.id, name: printer.name },
     connection: live.connection,
-    card: live.connection === "online" ? card(live.status, printJobs) : "offline",
+    card: sceneCard,
     printJobName: shown.name,
     progress: progressOf(live, clock),
     designPage: shown.designPage && designPageView(shown.designPage.page, shown.designPage.onAirUrl),
     slideshow: shown.designPage && slideshowOf(shown.designPage.page, shown.designPage.site, shown.platePreview),
     platePreview: shown.platePreview,
     lastFinishedPrintJob: printJobs.lastFinished,
+    spoolPanel: sceneCard === null || sceneCard === "idle" ? spoolPanelOf(live.status) : null,
   };
 }
 
