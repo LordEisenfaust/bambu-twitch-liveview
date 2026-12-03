@@ -64,7 +64,11 @@ export interface TestAppOptions {
   configDir?: string;
   /** The go2rtc binary to run; defaults to a path that doesn't exist (no camera relay). */
   go2rtcBinary?: string;
-  /** Design Page sources for other sites, after the app's own (MakerWorld, which doesn't fetch). */
+  /**
+   * Design Page sources for other sites, after MakerWorld (which doesn't fetch). The app's
+   * Printables source isn't included, so no test reaches the real Printables: a test adds one
+   * pointed at a stand-in.
+   */
   extraDesignPageSources?: DesignPageSource[];
   /** The folder of Language files; the app's own by default. */
   languagesDir?: string;
