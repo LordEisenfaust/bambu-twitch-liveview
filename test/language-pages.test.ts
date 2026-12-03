@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { FakeDesignPageSite, RECORDED, json } from "./support/fake-design-page-site.ts";
+import { STAND_IN_SITE, StandInDesignSite, standInUrl } from "./support/stand-in-design-site.ts";
 import { FakePrinter } from "./support/fake-printer.ts";
 import { startTestApp, type TestApp } from "./support/test-app.ts";
 
@@ -74,40 +74,41 @@ describe("The Language on the pages", () => {
     await expect.poll(() => error.textContent()).toMatch(/^Drucker nicht erreichbar/);
   });
 
-  it("a failed Design Page fetch is explained in the chosen Language, down to why MakerWorld refused", async () => {
-    app = await startTestApp({ printerMqttPort: 1 });
+  it("a failed Design Page fetch is explained in the chosen Language", async () => {
+    const site = new StandInDesignSite();
+    app = await startTestApp({ printerMqttPort: 1, extraDesignPageSources: [site.source] });
     const { id } = await app.addPrinter(X1C);
     await app.setLanguage("de");
     const page = await open(app.url);
 
-    await app.attachDesignPage(id, "https://makerworld.com/en/models/1400373");
+    await app.attachDesignPage(id, standInUrl(1400373));
 
-    await expect.poll(() => page.locator(".design-page .error").textContent()).toBe(
-      "Konnte nicht geladen werden: MakerWorld-Design-Schnittstelle: HTTP 404; " +
-        "Design-Seite: HTTP 403 (von Cloudflare blockiert). Die Scene zeigt nur den Link.",
-    );
+    await expect.poll(() => page.locator(".design-page .error").textContent()).toBe("Konnte nicht geladen werden: HTTP 503. Die Scene zeigt nur den Link.");
   });
 
   it("the Slideshow names its site and labels its stats in the chosen Language; the short URL is the one the server gives", async () => {
-    const site = await FakeDesignPageSite.start();
-    site.serve(1400373, { endpoint: json(RECORDED.designEndpoint1400373) });
-    try {
-      app = await startTestApp({ printerMqttPort: 1, designPageSite: site });
-      const { id, sceneUrl } = await app.addPrinter(X1C);
-      await app.attachDesignPage(id, "https://makerworld.com/en/models/1400373-seed-starter", "scene");
-      await app.sceneStates(id).waitFor((s) => s.slideshow !== null);
-      await app.setLanguage("de");
+    const site = new StandInDesignSite();
+    site.serve(1400373, {
+      title: "Seed Starter",
+      designer: "Meyui",
+      images: ["https://img.test/cover.png"],
+      stats: [
+        { kind: "likes", count: 3 },
+        { kind: "downloads", count: 2 },
+        { kind: "makes", count: 1 },
+      ],
+    });
+    app = await startTestApp({ printerMqttPort: 1, extraDesignPageSources: [site.source] });
+    const { id, sceneUrl } = await app.addPrinter(X1C);
+    await app.attachDesignPage(id, standInUrl(1400373, "seed-starter"), "scene");
+    await app.sceneStates(id).waitFor((s) => s.slideshow !== null);
+    await app.setLanguage("de");
 
-      const scene = await open(sceneUrl);
+    const scene = await open(sceneUrl);
 
-      await expect.poll(() => scene.locator(".slide-source").textContent()).toBe("auf MakerWorld");
-      expect(await scene.locator(".stat-label").allTextContents()).toEqual(["Likes", "Downloads", "Mal gedruckt"]);
-      expect(await scene.locator("#short-url").textContent()).toBe("makerworld.com/models/1400373");
-    } finally {
-      await app?.dispose();
-      app = undefined;
-      await site.stop();
-    }
+    await expect.poll(() => scene.locator(".slide-source").textContent()).toBe(`auf ${STAND_IN_SITE}`);
+    expect(await scene.locator(".stat-label").allTextContents()).toEqual(["Likes", "Downloads", "Mal gedruckt"]);
+    expect(await scene.locator("#short-url").textContent()).toBe("designs.test/1400373");
   });
 
   it("the Control Page's Design Page field invites any site's link, in the chosen Language", async () => {

@@ -24,7 +24,7 @@ export interface PrintersOptions {
   reconnectMs: number;
   /** How long the Done! card shows before the Scene turns to Printer idle. */
   doneMs: number;
-  /** One source per site the app fetches Design Pages from. */
+  /** One source per Design Page site the app knows. */
   designPageSources: DesignPageSource[];
 }
 
@@ -32,7 +32,7 @@ export interface PrintersOptions {
 export interface ControlDesignPage {
   url: string;
   shortUrl: string;
-  /** "not-fetched": no Design Page source for the URL's site, so it stays link only. */
+  /** "not-fetched": no Design Page source fetches the URL's site, so it stays link only. */
   fetch: "not-fetched" | "fetching" | "fetched" | "failed";
   /** Why the fetch failed; shown only on the Control Page, never on stream. */
   error: Message | null;
@@ -73,7 +73,7 @@ interface SharedByPrinters {
  */
 interface HeldDesignPage {
   page: DesignPage;
-  /** null: nothing to fetch (fetched, or no Design Page source handles its site). */
+  /** null: nothing to fetch (fetched, or no Design Page source fetches its site). */
   fetch: { status: "fetching" } | { status: "failed"; error: Message } | null;
 }
 
@@ -246,16 +246,16 @@ export class Printer {
 
   /**
    * A Design Page restored from the config file: still link only although a
-   * source handles its site means its fetch never succeeded, so it can be retried.
+   * source fetches its site means its fetch never succeeded, so it can be retried.
    */
   private restore(page: DesignPage): HeldDesignPage {
-    const unfetched = page.status === "link-only" && this.shared.designPageSources.sourceFor(page.url);
+    const unfetched = page.status === "link-only" && this.shared.designPageSources.fetcherFor(page.url);
     return { page, fetch: unfetched ? { status: "failed", error: message("error.designPageNotFetchedBeforeRestart") } : null };
   }
 
   private fetch(held: HeldDesignPage): void {
     const { page } = held;
-    const source = page.status === "link-only" ? this.shared.designPageSources.sourceFor(page.url) : null;
+    const source = page.status === "link-only" ? this.shared.designPageSources.fetcherFor(page.url) : null;
     if (!source) return;
     held.fetch = { status: "fetching" };
     void source

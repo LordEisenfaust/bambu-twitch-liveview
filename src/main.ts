@@ -23,8 +23,8 @@ const app = await startApp({
   printerMqttPort: 8883,
   printerFtpsPort: 990,
   printerReconnectMs: 1000,
-  // One source per Design Page site; each site's base URL can be pointed elsewhere, e.g. at a mirror.
-  designPageSources: [new MakerWorldSource(process.env.MAKERWORLD_URL ?? "https://makerworld.com")],
+  // One source per Design Page site the app knows.
+  designPageSources: [new MakerWorldSource()],
   cameraRelay: {
     binary: go2rtcBinary(),
     configPath: join(dirname(configPath), "go2rtc.yaml"),

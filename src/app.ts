@@ -30,7 +30,7 @@ export interface AppOptions {
   printerReconnectMs: number;
   /** How long the Done! card shows before the Scene turns to Printer idle. */
   doneCardMs?: number;
-  /** One source per site the app fetches Design Pages from (see design-page-sources.ts). */
+  /** One source per Design Page site the app knows (see design-page-sources.ts). */
   designPageSources: DesignPageSource[];
   cameraRelay: Omit<CameraRelayOptions, "host">;
   /** The folder of Language files; the app's own `pages/languages/` unless tests give another. */

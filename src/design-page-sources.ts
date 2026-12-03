@@ -1,7 +1,7 @@
-// Design Page sources: each site the app can fetch Design Page data from is
-// one source behind the same interface, and the only place that knows that
-// site: which URLs are its Design Pages, its name, how its links read on
-// stream, and how to fetch a Design with the stats it counts. A site
+// Design Page sources: each site the app knows is one source behind the same
+// interface, and the only place that knows that site: which URLs are its
+// Design Pages, its name, how its links read on stream, and, if the app can
+// fetch from it, how to fetch a Design with the stats it counts. A site
 // breaking, or a new one such as Printables or Thingiverse, affects only its
 // own source.
 import { shortUrl, type Design } from "./design-page.ts";
@@ -13,9 +13,16 @@ export interface DesignPageSource {
   handles(url: URL): boolean;
   /** The shortest readable form of a Design Page URL it handles, as the Scene shows it on stream under the QR code. */
   onAirUrl(url: URL): string;
-  /** Fetches the Design Page's data; rejects with a message for the Control Page when it can't. */
-  fetch(url: URL): Promise<Design>;
+  /**
+   * Fetches the Design Page's data; rejects with a message for the Control Page
+   * when it can't. Absent for a site the app doesn't fetch from: its Design
+   * Pages stay link only, with no fetch, error or Retry.
+   */
+  fetch?(url: URL): Promise<Design>;
 }
+
+/** A Design Page source the app fetches from. */
+export type FetchingSource = DesignPageSource & Required<Pick<DesignPageSource, "fetch">>;
 
 /** How the Scene names and shows a Design Page's site. */
 export interface DesignPageSite {
@@ -36,6 +43,12 @@ export class DesignPageSources {
   sourceFor(url: string): DesignPageSource | null {
     const parsed = new URL(url);
     return this.sources.find((source) => source.handles(parsed)) ?? null;
+  }
+
+  /** The source to fetch a pasted URL's Design Page from, or null when none fetches it (it stays link only). */
+  fetcherFor(url: string): FetchingSource | null {
+    const source = this.sourceFor(url);
+    return source?.fetch ? (source as FetchingSource) : null;
   }
 
   /** The site and on-stream URL of any Design Page: its source's, else host and path as they are. */

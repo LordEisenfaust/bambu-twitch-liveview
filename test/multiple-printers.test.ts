@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { zip } from "./support/fake-ftps.ts";
 import { FakePrinter } from "./support/fake-printer.ts";
+import { StandInDesignSite, standInUrl } from "./support/stand-in-design-site.ts";
 import { FAKE_GO2RTC, Go2rtcLog } from "./support/go2rtc-log.ts";
 import { startTestApp, type TestApp } from "./support/test-app.ts";
 
@@ -170,7 +171,8 @@ describe("Managing multiple Printers", () => {
     const PLATE_B = Buffer.from("\x89PNG plate of B", "latin1");
     first.files.set("/cache/benchy.gcode.3mf", zip({ "Metadata/plate_1.png": PLATE_A }));
     second.files.set("/cache/vase.gcode.3mf", zip({ "Metadata/plate_1.png": PLATE_B }));
-    app = await startTestApp({ printerMqttPort: first.port, printerFtpsPort: first.ftpsPort });
+    const site = new StandInDesignSite();
+    app = await startTestApp({ printerMqttPort: first.port, printerFtpsPort: first.ftpsPort, extraDesignPageSources: [site.source] });
     const a = await app.addPrinter({ name: "X1C", ip: "127.0.0.1", serial: first.serial, accessCode: first.accessCode });
     const b = await app.addPrinter({ name: "X1C Two", ip: "127.0.0.2", serial: second.serial, accessCode: second.accessCode });
     const sceneA = app.sceneStates(a.id);
@@ -185,8 +187,8 @@ describe("Managing multiple Printers", () => {
     expect(await png((await sceneA.waitFor((s) => !!s.platePreview)).platePreview)).toEqual(PLATE_A);
     expect(await png((await sceneB.waitFor((s) => !!s.platePreview)).platePreview)).toEqual(PLATE_B);
 
-    // A MakerWorld fetch fails (the test site blocks it) on one Printer; the other's link-only Design Page isn't affected.
-    await app.attachDesignPage(a.id, "https://makerworld.com/en/models/1400373-seed-starter");
+    // A fetch fails on one Printer; the other's link-only Design Page isn't affected.
+    await app.attachDesignPage(a.id, standInUrl(1400373));
     await app.attachDesignPage(b.id, "https://www.printables.com/model/1-vase");
     const control = app.controlStates();
     const failed = await control.waitFor((c) => (c.printers[0]!.designPage as any)?.fetch === "failed");
