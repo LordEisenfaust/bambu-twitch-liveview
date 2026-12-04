@@ -264,8 +264,7 @@ describe("Design Page link and QR code", () => {
     await app.attachDesignPage(id, BENCHY);
 
     const state = await scene.waitFor((s) => !!s.designPage);
-    expect(state.slideshow).toEqual({ slides: [{ type: "qr" }] });
-    expect(state.platePreview).toBeNull();
+    expect(state.middlePanel).toEqual({ type: "slideshow", slides: [{ type: "qr" }] });
     expect(state.printJobName).toBe("benchy");
   });
 

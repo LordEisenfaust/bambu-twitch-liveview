@@ -6,6 +6,7 @@ import { PrintablesSource } from "../src/printables.ts";
 import { FakePrinter } from "./support/fake-printer.ts";
 import { BENCHY, StandInPrintables } from "./support/stand-in-printables.ts";
 import { startTestApp, type TestApp } from "./support/test-app.ts";
+import { platePreview, slides } from "./support/scene.ts";
 
 const X1C = { name: "X1C", ip: "127.0.0.1", serial: "00M09A350100123", accessCode: "31415926" };
 const BENCHY_PAGE = "https://www.printables.com/model/3161-3d-benchy";
@@ -41,7 +42,7 @@ describe("Printables Design Pages", () => {
 
     const state = await scene.waitFor((s) => s.designPage?.status === "fetched");
     expect(state.designPage).toMatchObject({ status: "fetched", url: BENCHY_PAGE, shortUrl: "printables.com/model/3161" });
-    expect(state.slideshow.slides).toEqual([
+    expect(slides(state)!).toEqual([
       { type: "image", url: `${printables.mediaUrl}media/prints/3161/images/20206_70fde6a0/benchy.jpg` },
       { type: "image", url: `${printables.mediaUrl}media/prints/3161/images/20205_d6fc9f43/benchy-02.jpg` },
       { type: "title", title: "3D BENCHY", designer: "Prusa Research", site: "Printables" },

@@ -6,6 +6,7 @@ import type { Design } from "../src/design-page.ts";
 import { FakePrinter } from "./support/fake-printer.ts";
 import { STAND_IN_SITE, StandInDesignSite, standInUrl } from "./support/stand-in-design-site.ts";
 import { startTestApp, type TestApp } from "./support/test-app.ts";
+import { platePreview, slides } from "./support/scene.ts";
 
 const X1C = { name: "X1C", ip: "127.0.0.1", serial: "00M09A350100123", accessCode: "31415926" };
 const SEED_STARTER = standInUrl(1400373, "seed-starter");
@@ -18,7 +19,7 @@ const DESIGN: Design = {
 // The QR code slide ends a fetched Design Page's Slideshow when there is no Plate preview.
 const QR = { type: "qr" };
 // A Link-only Design Page's Slideshow when there is no Plate preview (these tests' Printer has no print file).
-const QR_ONLY = { slides: [{ type: "qr" }] };
+const QR_ONLY = { type: "slideshow", slides: [{ type: "qr" }] };
 
 describe("Slideshow", () => {
   let printer: FakePrinter;
@@ -57,7 +58,7 @@ describe("Slideshow", () => {
 
     const state = await scene.waitFor((s) => s.designPage?.status === "fetched");
     expect(state.designPage).toMatchObject({ status: "fetched", url: SEED_STARTER, shortUrl: "designs.test/1400373" });
-    expect(state.slideshow.slides).toEqual([
+    expect(slides(state)!).toEqual([
       ...IMAGES.map((url) => ({ type: "image", url })),
       { type: "title", title: "Self Watering Seed Starter", designer: "Meyui", site: STAND_IN_SITE },
       QR,
@@ -83,7 +84,7 @@ describe("Slideshow", () => {
     await app.attachDesignPage(id, SEED_STARTER);
 
     const state = await scene.waitFor((s) => s.designPage?.status === "fetched");
-    expect(state.slideshow.slides.filter((s: { type: string }) => s.type === "image")).toEqual(seven.slice(0, 5).map((url) => ({ type: "image", url })));
+    expect(slides(state)!.filter((s: { type: string }) => s.type === "image")).toEqual(seven.slice(0, 5).map((url) => ({ type: "image", url })));
     await fetchedOnControlPage();
     expect(await controlDesignPage()).toMatchObject({ imageCount: 5 });
   });
@@ -101,7 +102,7 @@ describe("Slideshow", () => {
     const state = scene.latest;
     // Its short URL on stream is still the site's, as if it had been fetched.
     expect(state.designPage).toMatchObject({ status: "link-only", url: SEED_STARTER, shortUrl: "designs.test/1400373" });
-    expect(state.slideshow).toEqual(QR_ONLY);
+    expect(state.middlePanel).toEqual(QR_ONLY);
     expect(state.printJobName).toBe("seed starter");
     // Nothing about the failure reaches the Scene.
     expect(JSON.stringify(scene.events)).not.toMatch(/503|fail|error/i);
@@ -119,7 +120,7 @@ describe("Slideshow", () => {
     expect(res.status).toBe(200);
     const state = await scene.waitFor((s) => s.designPage?.status === "fetched");
     expect(state.designPage).toMatchObject({ status: "fetched", url: SEED_STARTER });
-    expect(state.slideshow.slides.at(-1)).toEqual(QR);
+    expect(slides(state)!.at(-1)).toEqual(QR);
     await fetchedOnControlPage();
     expect(site.requests).toHaveLength(2);
   });
@@ -186,7 +187,7 @@ describe("Slideshow", () => {
 
     const state = await scene.waitFor((s) => !!s.designPage);
     expect(state.designPage).toMatchObject({ status: "link-only", url, shortUrl });
-    expect(state.slideshow).toEqual(QR_ONLY);
+    expect(state.middlePanel).toEqual(QR_ONLY);
     expect(await controlDesignPage()).toMatchObject({ url, fetch: "not-fetched", error: null });
     expect((await app.retryDesignPage(id)).status).toBe(409);
     expect(site.requests).toEqual([]);
@@ -205,11 +206,11 @@ describe("Slideshow", () => {
     await app.attachDesignPage(id, SEED_STARTER);
     const held = await app.controlStates().waitFor((c) => (c.printers[0]!.nextDesignPage as any)?.fetch === "fetched");
     expect(held.printers[0]!.nextDesignPage).toMatchObject({ title: "Self Watering Seed Starter", imageCount: 3 });
-    expect(scene.latest.slideshow).toBeNull();
+    expect(scene.latest.middlePanel.type).toBe("print-job-name");
 
     await printer.report({ gcode_state: "RUNNING", subtask_name: "seed starter", mc_percent: 1 });
     const started = await scene.waitFor((s) => s.printJobName === "seed starter");
-    expect(started.slideshow.slides.at(-1)).toEqual(QR);
+    expect(slides(started)!.at(-1)).toEqual(QR);
     expect(site.requests).toHaveLength(1);
   });
 
@@ -221,13 +222,13 @@ describe("Slideshow", () => {
 
     await printer.report({ gcode_state: "FINISH", mc_percent: 100 });
     const done = await scene.waitFor((s) => s.card === "done");
-    expect(done.slideshow.slides.at(-1)).toEqual(QR);
+    expect(slides(done)!.at(-1)).toEqual(QR);
     await app.stop();
 
     app = await start(app.configDir);
     const idle = await app.sceneStates(id).waitFor((s) => s.card === "idle");
     expect(idle.designPage).toMatchObject({ status: "fetched", url: SEED_STARTER });
-    expect(idle.slideshow.slides.at(-2)).toMatchObject({ type: "title", designer: "Meyui" });
+    expect(slides(idle)!.at(-2)).toMatchObject({ type: "title", designer: "Meyui" });
     expect(site.requests).toHaveLength(1);
   });
 
@@ -241,7 +242,7 @@ describe("Slideshow", () => {
     expect(site.requests).toEqual(["1400373"]);
 
     expect(scene.latest.designPage).toMatchObject({ status: "link-only", url: "https://example.org/other" });
-    expect(scene.latest.slideshow).toEqual(QR_ONLY);
+    expect(scene.latest.middlePanel).toEqual(QR_ONLY);
     expect(await controlDesignPage()).toMatchObject({ url: "https://example.org/other", fetch: "not-fetched" });
   });
 });

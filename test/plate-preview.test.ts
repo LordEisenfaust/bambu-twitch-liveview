@@ -3,6 +3,7 @@ import { png, pngSize, zip } from "./support/fake-ftps.ts";
 import { FakePrinter } from "./support/fake-printer.ts";
 import { STAND_IN_SITE, StandInDesignSite, standInUrl } from "./support/stand-in-design-site.ts";
 import { startTestApp, type TestApp } from "./support/test-app.ts";
+import { platePreview, slides } from "./support/scene.ts";
 
 const X1C = { name: "X1C", ip: "127.0.0.1", serial: "00M09A350100123", accessCode: "31415926" };
 // Stand-ins for PNG files; the app passes the bytes through unchanged.
@@ -27,7 +28,7 @@ describe("Plate preview fallback", () => {
     return { id, scene };
   }
 
-  async function image(path: string) {
+  async function image(path: string | null) {
     const res = await fetch(`${app.url}${path}`);
     return { status: res.status, type: res.headers.get("content-type"), body: Buffer.from(await res.arrayBuffer()) };
   }
@@ -41,23 +42,23 @@ describe("Plate preview fallback", () => {
 
     await printer.report({ gcode_state: "RUNNING", subtask_name: "benchy", gcode_file: "/data/Metadata/plate_2.gcode", mc_percent: 1 });
 
-    const state = await scene.waitFor((s) => !!s.platePreview);
-    expect(state.slideshow).toBeNull();
+    const state = await scene.waitFor((s) => !!platePreview(s));
+    expect(state.middlePanel.type).toBe("plate-preview");
     expect(state.printJobName).toBe("benchy");
-    expect(await image(state.platePreview)).toEqual({ status: 200, type: "image/png", body: PLATE_2_PNG });
+    expect(await image(platePreview(state))).toEqual({ status: 200, type: "image/png", body: PLATE_2_PNG });
   });
 
   it("a Link-only Design Page → the Slideshow shows its QR code first, then the Plate preview", async () => {
     const { id, scene } = await onlineScene();
     printer.files.set("/cache/benchy.gcode.3mf", zip({ "Metadata/plate_1.png": PLATE_1_PNG }));
     await printer.report({ gcode_state: "RUNNING", subtask_name: "benchy", mc_percent: 1 });
-    await scene.waitFor((s) => !!s.platePreview);
+    await scene.waitFor((s) => !!platePreview(s));
 
     await app.attachDesignPage(id, "https://makerworld.com/en/models/1400373-seed-starter");
 
     const state = await scene.waitFor((s) => !!s.designPage);
-    expect(state.slideshow).toEqual({ slides: [{ type: "qr" }, { type: "plate-preview", url: state.platePreview }] });
-    expect(await image(state.platePreview)).toEqual({ status: 200, type: "image/png", body: PLATE_1_PNG });
+    expect(slides(state)).toEqual([{ type: "qr" }, { type: "plate-preview", url: platePreview(state) }]);
+    expect(await image(platePreview(state))).toEqual({ status: 200, type: "image/png", body: PLATE_1_PNG });
   });
 
   it("a fetched Design Page → the Slideshow shows its first 5 images, title, QR code, then the Plate preview", async () => {
@@ -67,16 +68,16 @@ describe("Plate preview fallback", () => {
     const { id, scene } = await onlineScene(site);
     printer.files.set("/cache/benchy.gcode.3mf", zip({ "Metadata/plate_1.png": PLATE_1_PNG }));
     await printer.report({ gcode_state: "RUNNING", subtask_name: "benchy", mc_percent: 1 });
-    await scene.waitFor((s) => !!s.platePreview);
+    await scene.waitFor((s) => !!platePreview(s));
 
     await app.attachDesignPage(id, standInUrl(1400373));
 
     const state = await scene.waitFor((s) => s.designPage?.status === "fetched");
-    expect(state.slideshow.slides).toEqual([
+    expect(slides(state)!).toEqual([
       ...images.slice(0, 5).map((url) => ({ type: "image", url })),
       { type: "title", title: "Seed Starter", designer: "Meyui", site: STAND_IN_SITE },
       { type: "qr" },
-      { type: "plate-preview", url: state.platePreview },
+      { type: "plate-preview", url: platePreview(state) },
     ]);
   });
 
@@ -91,11 +92,11 @@ describe("Plate preview fallback", () => {
 
     await app.attachDesignPage(id, standInUrl(1400373));
     const fetched = await scene.waitFor((s) => s.designPage?.status === "fetched");
-    expect(fetched.slideshow.slides.map((s: { type: string }) => s.type)).toEqual(["image", "title", "qr"]);
+    expect(slides(fetched)!.map((s: { type: string }) => s.type)).toEqual(["image", "title", "qr"]);
 
     release();
-    const later = await scene.waitFor((s) => !!s.platePreview);
-    expect(later.slideshow.slides.at(-1)).toEqual({ type: "plate-preview", url: later.platePreview });
+    const later = await scene.waitFor((s) => !!platePreview(s));
+    expect(slides(later)!.at(-1)).toEqual({ type: "plate-preview", url: platePreview(later) });
   });
 
   it("the preview is cropped to what's visible on the plate, plus a margin of about 5 %", async () => {
@@ -106,8 +107,8 @@ describe("Plate preview fallback", () => {
 
     await printer.report({ gcode_state: "RUNNING", subtask_name: "benchy", mc_percent: 1 });
 
-    const state = await scene.waitFor((s) => !!s.platePreview);
-    const served = await image(state.platePreview);
+    const state = await scene.waitFor((s) => !!platePreview(s));
+    const served = await image(platePreview(state));
     expect(served.type).toBe("image/png");
     // 40 × 20 visible, plus 2 px (5 % of 40) on every side.
     expect(pngSize(served.body)).toEqual({ width: 44, height: 24 });
@@ -120,8 +121,8 @@ describe("Plate preview fallback", () => {
 
     await printer.report({ gcode_state: "RUNNING", subtask_name: "benchy", mc_percent: 1 });
 
-    const state = await scene.waitFor((s) => !!s.platePreview);
-    expect((await image(state.platePreview)).body).toEqual(empty);
+    const state = await scene.waitFor((s) => !!platePreview(s));
+    expect((await image(platePreview(state))).body).toEqual(empty);
   });
 
   it("the preview is read once per Print Job: progress reports don't read it again, the next Print Job does", async () => {
@@ -129,20 +130,20 @@ describe("Plate preview fallback", () => {
     printer.files.set("/cache/benchy.gcode.3mf", zip({ "Metadata/plate_1.png": PLATE_1_PNG }));
     printer.files.set("/cache/cube.gcode.3mf", zip({ "Metadata/plate_1.png": PLATE_2_PNG }));
     await printer.report({ gcode_state: "RUNNING", subtask_name: "benchy", gcode_file: "/data/Metadata/plate_1.gcode", mc_percent: 1 });
-    const first = await scene.waitFor((s) => !!s.platePreview);
+    const first = await scene.waitFor((s) => !!platePreview(s));
 
     for (const percent of [20, 40, 60]) await printer.report({ mc_percent: percent });
     const later = await scene.waitFor((s) => s.progress?.percent === 60);
-    expect(later.platePreview).toBe(first.platePreview);
+    expect(platePreview(later)).toBe(platePreview(first));
     expect(printer.downloads).toEqual(["/cache/benchy.gcode.3mf"]);
 
     await printer.report({ gcode_state: "FINISH", mc_percent: 100 });
     await scene.waitFor((s) => s.card === "done");
     await printer.report({ gcode_state: "RUNNING", subtask_name: "cube", mc_percent: 1 });
-    const next = await scene.waitFor((s) => s.printJobName === "cube" && !!s.platePreview);
+    const next = await scene.waitFor((s) => s.printJobName === "cube" && !!platePreview(s));
 
-    expect(next.platePreview).not.toBe(first.platePreview);
-    expect((await image(next.platePreview)).body).toEqual(PLATE_2_PNG);
+    expect(platePreview(next)).not.toBe(platePreview(first));
+    expect((await image(platePreview(next))).body).toEqual(PLATE_2_PNG);
     expect(printer.downloads).toEqual(["/cache/benchy.gcode.3mf", "/cache/cube.gcode.3mf"]);
   });
 
@@ -154,9 +155,9 @@ describe("Plate preview fallback", () => {
     await scene.waitFor((s) => s.printJobName === "old cube");
     await printer.report({ gcode_state: "RUNNING", subtask_name: "benchy", mc_percent: 1 });
 
-    const state = await scene.waitFor((s) => !!s.platePreview);
+    const state = await scene.waitFor((s) => !!platePreview(s));
     expect(state.printJobName).toBe("benchy");
-    expect((await image(state.platePreview)).body).toEqual(PLATE_1_PNG);
+    expect((await image(platePreview(state))).body).toEqual(PLATE_1_PNG);
   });
 
   it("Printer idle after a cancelled Print Job shows the last finished Print Job throughout: its name, plate preview and Design Page", async () => {
@@ -165,32 +166,32 @@ describe("Plate preview fallback", () => {
     printer.files.set("/cache/cube.gcode.3mf", zip({ "Metadata/plate_1.png": PLATE_2_PNG }));
     await printer.report({ gcode_state: "RUNNING", subtask_name: "benchy", mc_percent: 1 });
     await app.attachDesignPage(id, "https://example.org/benchy");
-    await scene.waitFor((s) => !!s.platePreview && !!s.designPage);
+    await scene.waitFor((s) => !!platePreview(s) && !!s.designPage);
     await printer.report({ gcode_state: "FINISH", mc_percent: 100 });
     await scene.waitFor((s) => s.card === "done");
     await printer.report({ gcode_state: "RUNNING", subtask_name: "cube", mc_percent: 1 });
     await app.attachDesignPage(id, "https://example.org/cube");
-    const cube = await scene.waitFor((s) => s.printJobName === "cube" && !!s.platePreview && s.designPage?.url === "https://example.org/cube");
-    expect((await image(cube.platePreview)).body).toEqual(PLATE_2_PNG);
+    const cube = await scene.waitFor((s) => s.printJobName === "cube" && !!platePreview(s) && s.designPage?.url === "https://example.org/cube");
+    expect((await image(platePreview(cube))).body).toEqual(PLATE_2_PNG);
 
     await printer.report({ gcode_state: "IDLE" });
 
     const idle = await scene.waitFor((s) => s.card === "idle");
     expect(idle).toMatchObject({ printJobName: "benchy", designPage: { url: "https://example.org/benchy" } });
-    expect((await image(idle.platePreview)).body).toEqual(PLATE_1_PNG);
+    expect((await image(platePreview(idle))).body).toEqual(PLATE_1_PNG);
   });
 
   it("the previous Print Job's preview goes when a new Print Job starts whose preview can't be read", async () => {
     const { scene } = await onlineScene();
     printer.files.set("/cache/benchy.gcode.3mf", zip({ "Metadata/plate_1.png": PLATE_1_PNG }));
     await printer.report({ gcode_state: "RUNNING", subtask_name: "benchy", mc_percent: 1 });
-    await scene.waitFor((s) => !!s.platePreview);
+    await scene.waitFor((s) => !!platePreview(s));
 
     await printer.report({ gcode_state: "IDLE" });
     await printer.report({ gcode_state: "RUNNING", subtask_name: "no file", mc_percent: 1 });
 
     const next = await scene.waitFor((s) => s.printJobName === "no file");
-    expect(next.platePreview).toBeNull();
+    expect(platePreview(next)).toBeNull();
   });
 
   describe("preview can't be read → the panel shows the Print Job name only, and nothing about it on stream", () => {
@@ -204,8 +205,7 @@ describe("Plate preview fallback", () => {
     }
 
     function expectNameOnly(state: any) {
-      expect(state.platePreview).toBeNull();
-      expect(state.slideshow).toBeNull();
+      expect(state.middlePanel).toEqual({ type: "print-job-name", name: "benchy" });
       expect(state.printJobName).toBe("benchy");
       expect(state.card).toBeNull();
       expect(JSON.stringify(state)).not.toMatch(/ftp|preview.*(error|fail)|can't|550|refused/i);

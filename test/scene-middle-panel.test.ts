@@ -6,6 +6,7 @@ import { png, zip } from "./support/fake-ftps.ts";
 import { FakePrinter } from "./support/fake-printer.ts";
 import { StandInDesignSite, standInUrl } from "./support/stand-in-design-site.ts";
 import { startTestApp, type TestApp } from "./support/test-app.ts";
+import { platePreview, slides } from "./support/scene.ts";
 
 const X1C = { name: "X1C", ip: "127.0.0.1", serial: "00M09A350100123", accessCode: "31415926" };
 const MAKERWORLD = "https://makerworld.com/en/models/1400373-seed-starter";
@@ -81,13 +82,13 @@ describe("The Scene's middle panel", () => {
     expect(await shownSlide(page)).toBe("qr");
 
     release();
-    await scene.waitFor((s) => !!s.platePreview);
+    await scene.waitFor((s) => !!platePreview(s));
     await expect.poll(() => page.locator(".slide").count()).toBe(2);
     expect(await shownSlide(page)).toBe("qr");
 
     await page.clock.runFor(2100);
     expect(await shownSlide(page)).toBe("plate-preview");
-    expect(await page.locator(".slide.on img").getAttribute("src")).toBe((scene.latest as any).platePreview);
+    expect(await page.locator(".slide.on img").getAttribute("src")).toBe(platePreview((scene.latest as any)));
     await page.clock.runFor(5800);
     expect(await shownSlide(page)).toBe("plate-preview");
     await page.clock.runFor(300);

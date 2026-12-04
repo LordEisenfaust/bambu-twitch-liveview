@@ -1,3 +1,4 @@
+import { createServer, type AddressInfo, type Server, type Socket } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { FakePrinter } from "./support/fake-printer.ts";
 import { startTestApp, type TestApp } from "./support/test-app.ts";
@@ -23,18 +24,49 @@ describe("State cards in the Scene", () => {
   }
 
   it.each([
-    ["RUNNING", null],
-    ["PREPARE", null],
-    ["PAUSE", "paused"],
-    ["FAILED", "failed"],
-    ["IDLE", "idle"],
-  ])("Printer reports %s → Scene card is %s", async (gcodeState, card) => {
+    ["RUNNING", null, "printing"],
+    ["PREPARE", null, "printing"],
+    ["PAUSE", "paused", "paused"],
+    ["FAILED", "failed", "failed"],
+    ["IDLE", "idle", "idle"],
+  ])("Printer reports %s → Scene card is %s, activity %s", async (gcodeState, card, activity) => {
     const { scene } = await onlineScene();
 
     await printer.report({ gcode_state: gcodeState, subtask_name: "benchy", mc_percent: 40 });
 
     const state = await scene.waitFor((s) => s.progress?.percent === 40);
     expect(state.card).toBe(card);
+    expect(state.activity).toBe(activity);
+  });
+
+  it("online before the Printer reports a Print Job → no card and no activity", async () => {
+    const { scene } = await onlineScene();
+
+    expect(scene.latest.card).toBeNull();
+    expect(scene.latest.progress).toBeNull();
+    expect(scene.latest.activity).toBeNull();
+  });
+
+  it("the activity is connecting until the Printer answers, and offline once it is gone", async () => {
+    // A Printer that takes the connection but never answers it.
+    const sockets: Socket[] = [];
+    const silent: Server = createServer((socket) => void sockets.push(socket));
+    await new Promise<void>((resolve) => silent.listen(0, "127.0.0.1", resolve));
+    try {
+      app = await startTestApp({ printerMqttPort: (silent.address() as AddressInfo).port });
+      const { id } = await app.addPrinter(X1C);
+      const scene = app.sceneStates(id);
+      const connecting = await scene.waitFor((s) => s.connection === "connecting");
+      expect(connecting.activity).toBe("connecting");
+
+      for (const socket of sockets) socket.destroy();
+      const offline = await scene.waitFor((s) => s.connection === "offline");
+      expect(offline.card).toBe("offline");
+      expect(offline.activity).toBe("offline");
+    } finally {
+      for (const socket of sockets) socket.destroy();
+      await new Promise<void>((resolve) => silent.close(() => resolve()));
+    }
   });
 
   it("the Control Page shows the Printer's Print Job state next to its connection and progress", async () => {
@@ -58,6 +90,7 @@ describe("State cards in the Scene", () => {
 
     await printer.report({ gcode_state: "FINISH", mc_percent: 100 });
     const done = await scene.waitFor((s) => s.card === "done");
+    expect(done.activity).toBe("done");
     expect(done.printJobName).toBe("benchy");
 
     app.clock.advance(119_000);
