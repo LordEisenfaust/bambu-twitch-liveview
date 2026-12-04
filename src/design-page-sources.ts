@@ -1,8 +1,8 @@
 // Design Page sources: each site the app knows is one source behind the same
 // interface, and the only place that knows that site: which URLs are its
 // Design Pages, its name, how its links read on stream, and, if the app can
-// fetch from it, how to fetch a Design. A site breaking, or a new one such as
-// Thingiverse, affects only its own source.
+// fetch from it, how to fetch a Design. A site breaking, or a new one, affects
+// only its own source.
 import { shortUrl, type Design } from "./design-page.ts";
 
 export interface DesignPageSource {
