@@ -5,6 +5,7 @@ import { FakePrinter } from "./support/fake-printer.ts";
 import { StandInDesignSite, standInUrl } from "./support/stand-in-design-site.ts";
 import { FAKE_GO2RTC, Go2rtcLog } from "./support/go2rtc-log.ts";
 import { startTestApp, type TestApp } from "./support/test-app.ts";
+import { platePreview, slides } from "./support/scene.ts";
 
 const X1C = { name: "X1C", ip: "127.0.0.1", serial: "00M09A350100123", accessCode: "31415926" };
 
@@ -183,9 +184,9 @@ describe("Managing multiple Printers", () => {
     await first.report({ gcode_state: "RUNNING", subtask_name: "benchy", mc_percent: 1 });
     await second.report({ gcode_state: "RUNNING", subtask_name: "vase", mc_percent: 1 });
 
-    const png = async (path: string) => Buffer.from(await (await fetch(`${app!.url}${path}`)).arrayBuffer());
-    expect(await png((await sceneA.waitFor((s) => !!s.platePreview)).platePreview)).toEqual(PLATE_A);
-    expect(await png((await sceneB.waitFor((s) => !!s.platePreview)).platePreview)).toEqual(PLATE_B);
+    const png = async (path: string | null) => Buffer.from(await (await fetch(`${app!.url}${path}`)).arrayBuffer());
+    expect(await png(platePreview(await sceneA.waitFor((s) => !!platePreview(s))))).toEqual(PLATE_A);
+    expect(await png(platePreview(await sceneB.waitFor((s) => !!platePreview(s))))).toEqual(PLATE_B);
 
     // A fetch fails on one Printer; the other's link-only Design Page isn't affected.
     await app.attachDesignPage(a.id, standInUrl(1400373));

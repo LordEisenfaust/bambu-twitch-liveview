@@ -9,6 +9,7 @@ import type { Design } from "../src/design-page.ts";
 import type { DesignPageSource } from "../src/design-page-sources.ts";
 import { FakePrinter } from "./support/fake-printer.ts";
 import { startTestApp, type TestApp } from "./support/test-app.ts";
+import { platePreview, slides } from "./support/scene.ts";
 
 const X1C = { name: "X1C", ip: "127.0.0.1", serial: "00M09A350100123", accessCode: "31415926" };
 const VASE = "https://models.example/designs/42-spiral-vase?ref=home";
@@ -50,7 +51,7 @@ describe("Design Pages from any site", () => {
 
     const state = await scene.waitFor((s) => s.designPage?.status === "fetched");
     expect(state.designPage).toMatchObject({ status: "fetched", url: VASE, shortUrl: "models.example/d/42" });
-    expect(state.slideshow.slides).toEqual([
+    expect(slides(state)!).toEqual([
       { type: "image", url: "https://img.example/1.png" },
       { type: "title", title: "Spiral Vase", designer: "Ada", site: "Example Models" },
       { type: "qr" },
@@ -85,7 +86,7 @@ describe("Design Pages from any site", () => {
     const idle = await app.sceneStates("x1c").waitFor((s) => s.card === "idle");
     expect(idle.designPage).toMatchObject({ status: "fetched", url, shortUrl: "makerworld.com/models/1400373" });
     // Saved before images were capped: it shows only the first 5.
-    expect(idle.slideshow.slides).toEqual([
+    expect(slides(idle)!).toEqual([
       ...images.slice(0, 5).map((image) => ({ type: "image", url: image })),
       { type: "title", title: "Seed Starter", designer: "Meyui", site: "MakerWorld" },
       { type: "qr" },

@@ -1,7 +1,7 @@
 // The Scene state: everything a Printer's Scene page shows, computed on the
 // server so the page only renders it.
 import type { Clock } from "./clock.ts";
-import { designPageView, slideshowOf, type DesignPage, type DesignPageView, type Slideshow } from "./design-page.ts";
+import { designPageView, slideshowOf, type DesignPage, type DesignPageView, type Slide } from "./design-page.ts";
 import type { DesignPageSite } from "./design-page-sources.ts";
 import type { Connection, PrinterConnectionState, PrinterStatus } from "./printer-connection.ts";
 import type { FinishedPrintJob } from "./print-jobs.ts";
@@ -27,30 +27,38 @@ export interface Progress {
 /** The state card laid over the camera area; null while a Print Job is running. */
 export type SceneCard = "paused" | "failed" | "done" | "idle" | "offline" | null;
 
+/**
+ * What the Printer is doing right now, as the Scene names it above the
+ * percentage: the connection while not online, else the state card's, else
+ * "printing" once there is progress; null before the Printer reports any.
+ */
+export type SceneActivity = "connecting" | "offline" | "paused" | "failed" | "done" | "idle" | "printing" | null;
+
+/**
+ * What fills the Scene's middle panel, in order of preference: the Slideshow
+ * when a Design Page is attached (for a Link-only one its QR code and Plate
+ * preview); else the Plate preview alone, filling the panel; else the Print
+ * Job name.
+ */
+export type MiddlePanel =
+  | { type: "slideshow"; slides: Slide[] }
+  /** URL of the Shown Print Job's Plate preview image. */
+  | { type: "plate-preview"; url: string }
+  | { type: "print-job-name"; name: string | null };
+
 export interface SceneState {
   printer: { id: string; name: string };
   connection: Connection;
   card: SceneCard;
+  activity: SceneActivity;
   printJobName: string | null;
   progress: Progress | null;
   /**
-   * The Design Page for the QR code + short URL: the bottom card, or the QR slide of a Link-only one's Slideshow; null without one.
-   * On the Done! and Printer idle cards it is the last finished Print Job's.
+   * The Shown Print Job's Design Page, for the Slideshow's QR code slide (QR
+   * code and short URL); null without one.
    */
   designPage: DesignPageView | null;
-  /*
-   * The middle panel shows, in order of preference: the Slideshow when a
-   * Design Page is attached (for a Link-only one its QR code and Plate
-   * preview, in place of the bottom card); else the Plate preview alone,
-   * filling the panel; else the Print Job name.
-   */
-  /** The Slideshow, from the same Design Page as `designPage`; null without one. */
-  slideshow: Slideshow | null;
-  /**
-   * URL of the plate preview image of the Print Job the Scene shows (the last
-   * finished one on Done! and Printer idle); null when it couldn't be read (yet).
-   */
-  platePreview: string | null;
+  middlePanel: MiddlePanel;
   /** For the idle card. */
   lastFinishedPrintJob: FinishedPrintJob | null;
   /**
@@ -88,15 +96,21 @@ export function sceneState(
   clock: Clock,
 ): SceneState {
   const sceneCard = live.connection === "online" ? card(live.status, printJobs) : "offline";
+  const progress = progressOf(live, clock);
+  const slideshow = shown.designPage && slideshowOf(shown.designPage.page, shown.designPage.site, shown.platePreview);
   return {
     printer: { id: printer.id, name: printer.name },
     connection: live.connection,
     card: sceneCard,
+    activity: live.connection !== "online" ? live.connection : (sceneCard ?? (progress ? "printing" : null)),
     printJobName: shown.name,
-    progress: progressOf(live, clock),
+    progress,
     designPage: shown.designPage && designPageView(shown.designPage.page, shown.designPage.onAirUrl),
-    slideshow: shown.designPage && slideshowOf(shown.designPage.page, shown.designPage.site, shown.platePreview),
-    platePreview: shown.platePreview,
+    middlePanel: slideshow
+      ? { type: "slideshow", slides: slideshow.slides }
+      : shown.platePreview
+        ? { type: "plate-preview", url: shown.platePreview }
+        : { type: "print-job-name", name: shown.name },
     lastFinishedPrintJob: printJobs.lastFinished,
     spoolPanel: sceneCard === null || sceneCard === "idle" ? spoolPanelOf(live.status) : null,
   };

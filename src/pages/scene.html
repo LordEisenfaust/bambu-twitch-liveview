@@ -246,16 +246,15 @@
       offline: [t("scene.noConnection"), t("scene.noConnection.text")],
       connecting: [t("scene.connecting"), ""],
     };
-    const key = state.connection !== "online" ? state.connection : state.card ?? "idle";
-    const [title, text] = texts[key] ?? texts.idle;
+    // Without progress the Printer isn't printing; with no activity reported yet it reads as idle.
+    const [title, text] = texts[state.activity ?? "idle"] ?? texts.idle;
     $("empty-title").textContent = title;
     $("empty-text").textContent = text;
   }
 
   // The icon and word above the percentage: what the Printer is doing right now.
   function renderStatus(state) {
-    const key = state.connection !== "online" ? state.connection : state.card ?? (state.progress ? "printing" : null);
-    const status = key && STATES[key];
+    const status = state.activity && STATES[state.activity];
     $("print-job-state").hidden = !status;
     if (!status) return $("progress").style.removeProperty("--status");
     $("status-word").textContent = t(status[0]);
@@ -263,15 +262,14 @@
     $("progress").style.setProperty("--status", `var(${status[1]})`);
   }
 
-  // The middle panel: the Slideshow when a Design Page is attached;
-  // else the Plate preview alone, filling the panel; else the Print Job name.
-  function renderMiddlePanel(state) {
-    renderSlideshow(state.slideshow, state.designPage);
-    const preview = state.slideshow ? null : state.platePreview;
+  // The middle panel, as the server chose it: the Slideshow, the Plate preview alone, or the Print Job name.
+  function renderMiddlePanel({ middlePanel: panel, designPage }) {
+    renderSlideshow(panel.type === "slideshow" ? panel : null, designPage);
+    const preview = panel.type === "plate-preview" ? panel.url : null;
     $("plate-preview").hidden = !preview;
     if (preview && $("plate-preview").getAttribute("src") !== preview) $("plate-preview").src = preview;
-    $("print-job").hidden = !!preview;
-    $("print-job").textContent = state.printJobName ?? "";
+    $("print-job").hidden = panel.type !== "print-job-name";
+    $("print-job").textContent = panel.type === "print-job-name" ? (panel.name ?? "") : "";
   }
 
   // The Slideshow shows each slide for its time (the QR code longer, so viewers
