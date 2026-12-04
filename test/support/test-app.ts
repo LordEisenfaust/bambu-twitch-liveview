@@ -10,6 +10,7 @@ import type { Clock } from "../../src/clock.ts";
 import { createServer, type AddressInfo } from "node:net";
 import type { DesignPageSource } from "../../src/design-page-sources.ts";
 import { MakerWorldSource } from "../../src/makerworld.ts";
+import { ThingiverseSource } from "../../src/thingiverse.ts";
 
 /** A TCP port nothing listens on right now. */
 async function freePort(): Promise<number> {
@@ -65,7 +66,7 @@ export interface TestAppOptions {
   /** The go2rtc binary to run; defaults to a path that doesn't exist (no camera relay). */
   go2rtcBinary?: string;
   /**
-   * Design Page sources for other sites, after MakerWorld (which doesn't fetch). The app's
+   * Design Page sources for other sites, after MakerWorld and Thingiverse (which don't fetch). The app's
    * Printables source isn't included, so no test reaches the real Printables: a test adds one
    * pointed at a stand-in.
    */
@@ -155,7 +156,7 @@ export async function startTestApp(options: TestAppOptions): Promise<TestApp> {
     printerMqttPort: options.printerMqttPort,
     printerFtpsPort: options.printerFtpsPort ?? 1,
     printerReconnectMs: 1000,
-    designPageSources: [new MakerWorldSource(), ...(options.extraDesignPageSources ?? [])],
+    designPageSources: [new MakerWorldSource(), new ThingiverseSource(), ...(options.extraDesignPageSources ?? [])],
     ...(options.languagesDir ? { languagesDir: options.languagesDir } : {}),
     cameraRelay: {
       binary: options.go2rtcBinary ?? join(configDir, "no-go2rtc-here"),

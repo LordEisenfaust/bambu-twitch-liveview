@@ -225,7 +225,7 @@ describe("Design Page link and QR code", () => {
   });
 
   it.each([
-    ["https://www.thingiverse.com/thing:763622", "thingiverse.com/thing:763622"],
+    ["https://www.myminifactory.com/object/3d-print-cube-123", "myminifactory.com/object/3d-print-cube-123"],
     ["http://example.org/my/design/", "example.org/my/design"],
     // No source handles Cults: its URL shows as it is, slug included.
     ["https://cults3d.com/en/3d-model/art/cube", "cults3d.com/en/3d-model/art/cube"],

@@ -55,6 +55,8 @@ A Link-only Design Page (one not fetched, or whose fetch failed) has only the la
 
 MakerWorld Design Pages (`makerworld.com/…/models/<id>`) stay link only: the Scene's Slideshow takes turns between the QR code with `makerworld.com/models/<id>` and the Plate preview. MakerWorld has no public API and its Cloudflare blocks the app's requests, so the app doesn't fetch from it (see #3).
 
+Thingiverse Design Pages (`thingiverse.com/thing:<id>`) stay link only too, read on stream as `thingiverse.com/thing:<id>`. Thingiverse's Cloudflare challenges the app's requests to its website and to its API alike, even with an App Token, so the app doesn't fetch from it (see #5).
+
 Printables Design Pages (`printables.com/model/<id>`) are fetched from Printables' public GraphQL API (`api.printables.com/graphql/`, no login), never from the website itself, which sits behind Cloudflare. The Slideshow shows the Design's images (cover first, from `media.printables.com`), its title and designer; on stream the link reads `printables.com/model/<id>`. If Printables has no public Design with that number, or can't be reached, the Control Page says so with a Retry.
 
 ## Tests

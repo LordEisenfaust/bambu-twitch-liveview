@@ -6,6 +6,7 @@ import { startApp } from "./app.ts";
 import { systemClock } from "./clock.ts";
 import { MakerWorldSource } from "./makerworld.ts";
 import { PrintablesSource } from "./printables.ts";
+import { ThingiverseSource } from "./thingiverse.ts";
 
 const configPath = process.env.CONFIG ?? fileURLToPath(new URL("../data/config.json", import.meta.url));
 
@@ -25,7 +26,7 @@ const app = await startApp({
   printerFtpsPort: 990,
   printerReconnectMs: 1000,
   // One source per Design Page site the app knows.
-  designPageSources: [new MakerWorldSource(), new PrintablesSource()],
+  designPageSources: [new MakerWorldSource(), new PrintablesSource(), new ThingiverseSource()],
   cameraRelay: {
     binary: go2rtcBinary(),
     configPath: join(dirname(configPath), "go2rtc.yaml"),
