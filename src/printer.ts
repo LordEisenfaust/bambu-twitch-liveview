@@ -1,11 +1,12 @@
 // A Printer, live: one physical Printer the streamer set up. It owns its
-// connection, its Print Job tracking, its plate previews and its Design Pages
-// (with how each one's fetch is going), and answers what its Scene and its row
-// on the Control Page show. The app keeps only what all Printers share.
+// connection and its Print Job tracking (with the Print Jobs' plate previews
+// and attached Design Pages), and answers what its Scene and its row on the
+// Control Page show. The app keeps only what all Printers share.
 import type { Clock } from "./clock.ts";
-import { fetchedDesignPage, shortUrl, type DesignPage } from "./design-page.ts";
+import { AttachedDesignPage, type AttachedDesignPageDeps, type ControlDesignPage } from "./attached-design-page.ts";
+import type { DesignPage } from "./design-page.ts";
 import { DesignPageSources, type DesignPageSource } from "./design-page-sources.ts";
-import { message, MessageError, type Message } from "./message.ts";
+import type { Message } from "./message.ts";
 import { platePreviewReader, type PlatePreviewReader } from "./plate-preview.ts";
 import { PrinterConnection, type Connection } from "./printer-connection.ts";
 import type { PrinterConfig, PrinterStore } from "./printer-store.ts";
@@ -26,18 +27,6 @@ export interface PrintersOptions {
   doneMs: number;
   /** One source per Design Page site the app knows. */
   designPageSources: DesignPageSource[];
-}
-
-/** A Design Page as the Control Page shows it: what was fetched, or why the fetch failed. */
-export interface ControlDesignPage {
-  url: string;
-  shortUrl: string;
-  /** "not-fetched": no Design Page source fetches the URL's site, so it stays link only. */
-  fetch: "not-fetched" | "fetching" | "fetched" | "failed";
-  /** Why the fetch failed; shown only on the Control Page, never on stream. */
-  error: Message | null;
-  title: string | null;
-  imageCount: number | null;
 }
 
 /** A Printer's row on the Control Page, without its Scene URL (which only the app knows); never contains its access code. */
@@ -66,23 +55,13 @@ interface SharedByPrinters {
   designPageSources: DesignPageSources;
 }
 
-/**
- * A Design Page the Printer holds, and how its fetch is going. A fetch fills
- * it in place, so wherever the Printer holds it (current, next or last
- * finished Print Job) it shows fetched; one no longer held is simply dropped.
- */
-interface HeldDesignPage {
-  page: DesignPage;
-  /** null: nothing to fetch (fetched, or no Design Page source fetches its site). */
-  fetch: { status: "fetching" } | { status: "failed"; error: Message } | null;
-}
-
 export class Printer {
   private current: PrinterConfig;
   private readonly shared: SharedByPrinters;
   private readonly onChange: () => void;
   private connection: PrinterConnection;
-  private readonly printJobs: PrintJobTracker<HeldDesignPage>;
+  private readonly printJobs: PrintJobTracker<AttachedDesignPage>;
+  private readonly designPageDeps: AttachedDesignPageDeps;
   private closed = false;
 
   /** `onChange` is called whenever the Printer's Scene state or Control Page row may have changed. */
@@ -90,13 +69,20 @@ export class Printer {
     this.current = settings;
     this.shared = shared;
     this.onChange = onChange;
+    this.designPageDeps = {
+      sources: shared.designPageSources,
+      // A fetch that ends after the Printer closed is no longer reported.
+      onChange: (page) => {
+        if (!this.closed) this.printJobs.changed(page);
+      },
+    };
     const { clock, doneMs, store } = shared.options;
     const restored = store.lastFinishedPrintJob(settings.id);
-    this.printJobs = new PrintJobTracker<HeldDesignPage>({
+    this.printJobs = new PrintJobTracker<AttachedDesignPage>({
       clock,
       doneMs,
       // Files written before Design Pages existed have none.
-      lastFinished: restored && { ...restored, designPage: restored.designPage ? this.restore(restored.designPage) : null },
+      lastFinished: restored && { ...restored, designPage: restored.designPage ? AttachedDesignPage.restore(restored.designPage, this.designPageDeps) : null },
       onLastFinishedChange: (printJob) => this.persist(printJob),
       // Reads with the Printer's settings at the time, so an edited Printer's address is used.
       readPlatePreview: (status) => shared.platePreviews.read(this.current, status),
@@ -116,7 +102,7 @@ export class Printer {
 
   /** The Design Page the Scene shows, e.g. for a chat command to post its link. */
   get designPage(): DesignPage | null {
-    return this.printJobs.shown.designPage?.page ?? null;
+    return this.printJobs.shown.designPage?.stored() ?? null;
   }
 
   /** Takes edited settings: reconnects, keeping the Print Job tracking, plate previews and Design Pages. */
@@ -153,8 +139,8 @@ export class Printer {
       printJobState: printJobState(live.status),
       printJobName: shown.name,
       progress: progressOf(live, this.shared.options.clock),
-      designPage: controlView(shown.designPage),
-      nextDesignPage: controlView(this.printJobs.nextDesignPage),
+      designPage: shown.designPage?.forControlPage() ?? null,
+      nextDesignPage: this.printJobs.nextDesignPage?.forControlPage() ?? null,
     };
   }
 
@@ -169,9 +155,7 @@ export class Printer {
    * Design Page source handles its site.
    */
   attachDesignPage(page: DesignPage, target: DesignPageTarget | null): void {
-    const held: HeldDesignPage = { page, fetch: null };
-    this.fetch(held);
-    this.printJobs.attach(held, target);
+    this.printJobs.attach(AttachedDesignPage.attach(page, this.designPageDeps), target);
   }
 
   /** Removes the Design Page of `target` (see PrintJobTracker.remove for the default). */
@@ -181,10 +165,9 @@ export class Printer {
 
   /** Fetches the failed Design Pages again, the Scene's and the next Print Job's; false if none failed. */
   retryDesignPages(): boolean {
-    const failed = [this.printJobs.shown.designPage, this.printJobs.nextDesignPage].filter((held) => held?.fetch?.status === "failed");
-    for (const held of failed) this.fetch(held!);
-    if (failed.length > 0) this.changed();
-    return failed.length > 0;
+    const retried = [this.printJobs.shown.designPage, this.printJobs.nextDesignPage].filter((page) => page?.retry());
+    if (retried.length > 0) this.changed();
+    return retried.length > 0;
   }
 
   /** Disconnects and stops; nothing it was still doing is reported any more. */
@@ -199,7 +182,7 @@ export class Printer {
     const { name, designPage, platePreview } = this.printJobs.shown;
     return {
       name,
-      designPage: designPage && { page: designPage.page, ...this.shared.designPageSources.siteOf(designPage.page.url) },
+      designPage: designPage && designPage.forScene(),
       platePreview: this.previewUrl(platePreview),
     };
   }
@@ -221,42 +204,11 @@ export class Printer {
     return connection;
   }
 
-  /**
-   * A Design Page restored from the config file: still link only although a
-   * source fetches its site means its fetch never succeeded, so it can be retried.
-   */
-  private restore(page: DesignPage): HeldDesignPage {
-    const unfetched = page.status === "link-only" && this.shared.designPageSources.fetcherFor(page.url);
-    return { page, fetch: unfetched ? { status: "failed", error: message("error.designPageNotFetchedBeforeRestart") } : null };
-  }
-
-  private fetch(held: HeldDesignPage): void {
-    const { page } = held;
-    const source = page.status === "link-only" ? this.shared.designPageSources.fetcherFor(page.url) : null;
-    if (!source) return;
-    held.fetch = { status: "fetching" };
-    void source
-      .fetch(new URL(page.url))
-      .then(
-        (design) => {
-          held.page = fetchedDesignPage(page.url, design);
-          held.fetch = null;
-        },
-        (error: unknown) => {
-          const reason = error instanceof MessageError ? error.reason : message("error.designPageFetchFailed", { detail: (error as Error)?.message ?? String(error) });
-          held.fetch = { status: "failed", error: reason };
-        },
-      )
-      .then(() => {
-        if (!this.closed) this.printJobs.changed(held);
-      });
-  }
-
   private previewUrl(preview: PlatePreview | null): string | null {
     return preview?.png ? `/api/scenes/${encodeURIComponent(this.id)}/plate-preview.png?n=${preview.number}` : null;
   }
 
-  private persist(printJob: FinishedPrintJob<HeldDesignPage>): void {
+  private persist(printJob: FinishedPrintJob<AttachedDesignPage>): void {
     const { store } = this.shared.options;
     if (this.closed || !store.get(this.id)) return;
     store.setLastFinishedPrintJob(this.id, toStored(printJob)!).catch((error) => {
@@ -315,19 +267,6 @@ export class Printers {
 }
 
 /** The last finished Print Job as the config file stores it: its Design Page without the fetch status. */
-function toStored(printJob: FinishedPrintJob<HeldDesignPage> | null): FinishedPrintJob | null {
-  return printJob && { ...printJob, designPage: printJob.designPage?.page ?? null };
-}
-
-function controlView(held: HeldDesignPage | null): ControlDesignPage | null {
-  if (!held) return null;
-  const { page, fetch } = held;
-  return {
-    url: page.url,
-    shortUrl: shortUrl(page.url),
-    fetch: page.status === "fetched" ? "fetched" : (fetch?.status ?? "not-fetched"),
-    error: fetch?.status === "failed" ? fetch.error : null,
-    title: page.status === "fetched" ? page.design.title : null,
-    imageCount: page.status === "fetched" ? page.design.images.length : null,
-  };
+function toStored(printJob: FinishedPrintJob<AttachedDesignPage> | null): FinishedPrintJob | null {
+  return printJob && { ...printJob, designPage: printJob.designPage?.stored() ?? null };
 }

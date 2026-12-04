@@ -15,7 +15,7 @@ import { Printers, type Printer, type PrinterRow } from "./printer.ts";
 import { PrinterStore, type PrinterConfig } from "./printer-store.ts";
 import type { DesignPageTarget } from "./print-jobs.ts";
 
-export type { ControlDesignPage } from "./printer.ts";
+export type { ControlDesignPage } from "./attached-design-page.ts";
 
 export interface AppOptions {
   port: number;
