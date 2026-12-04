@@ -263,8 +263,8 @@
   }
 
   // The middle panel, as the server chose it: the Slideshow, the Plate preview alone, or the Print Job name.
-  function renderMiddlePanel({ middlePanel: panel, designPage }) {
-    renderSlideshow(panel.type === "slideshow" ? panel : null, designPage);
+  function renderMiddlePanel({ middlePanel: panel }) {
+    renderSlideshow(panel.type === "slideshow" ? panel : null);
     const preview = panel.type === "plate-preview" ? panel.url : null;
     $("plate-preview").hidden = !preview;
     if (preview && $("plate-preview").getAttribute("src") !== preview) $("plate-preview").src = preview;
@@ -283,32 +283,32 @@
   let slideIndex = 0;
   let slideShownAt = 0;
   let slideTimer = null;
-  // The short URL is the one the server gives for the Design Page's site, as read off the stream; the QR code keeps the full URL.
+  // The on-stream URL is the one the server gives for the Design Page's site; the QR code keeps the full URL.
   // Line breaks only after a slash, never inside a word or number.
-  const shortUrlHtml = (page) => esc(page.shortUrl).replace(/\//g, "/<wbr>");
-  function slideHtml(slide, page) {
+  const onAirUrlHtml = (slide) => esc(slide.onAirUrl).replace(/\//g, "/<wbr>");
+  function slideHtml(slide) {
     if (slide.type === "image") return `<img src="${esc(slide.url)}" alt="" referrerpolicy="no-referrer">`;
     if (slide.type === "plate-preview") return `<img src="${esc(slide.url)}" alt="">`;
     if (slide.type === "qr") {
-      return `<div class="qr-slide"><div class="qr-code">${page.qrSvg}</div><div class="qr-title">${esc(t("scene.qrTitle"))}</div><div class="qr-hint">${esc(t("scene.qrHint"))}</div><div class="short-url">${shortUrlHtml(page)}</div></div>`;
+      return `<div class="qr-slide"><div class="qr-code">${slide.qrSvg}</div><div class="qr-title">${esc(t("scene.qrTitle"))}</div><div class="qr-hint">${esc(t("scene.qrHint"))}</div><div class="short-url">${onAirUrlHtml(slide)}</div></div>`;
     }
     // The title slide. The site's name is its own in every Language; only "on {site}" is translated.
     const site = slide.site ? `<div class="slide-source">${esc(t("scene.slide.onSite", { site: slide.site }))}</div>` : "";
     return `<div><div class="slide-title">${esc(slide.title)}</div><div class="slide-designer">${esc(t("scene.slide.by", { designer: slide.designer }))}</div>${site}</div>`;
   }
   const SLIDE_CLASS = { "plate-preview": " slide-plate", qr: " slide-qr" };
-  const slideElement = (slide, page) => `<div class="slide${SLIDE_CLASS[slide.type] ?? ""}" data-slide="${slide.type}">${slideHtml(slide, page)}</div>`;
-  function renderSlideshow(slideshow, page) {
+  const slideElement = (slide) => `<div class="slide${SLIDE_CLASS[slide.type] ?? ""}" data-slide="${slide.type}">${slideHtml(slide)}</div>`;
+  function renderSlideshow(slideshow) {
     $("slides").hidden = !slideshow;
     $("print-job-panel").hidden = !!slideshow;
-    // A slide is the same only in the same Language (the text slides carry text) and, for the QR code, for the same Design Page.
-    const keys = (slideshow?.slides ?? []).map((s) => JSON.stringify([language.code, s, s.type === "qr" ? [page.url, page.shortUrl] : null]));
+    // A slide is the same only in the same Language (the text slides carry text); the QR slide carries its Design Page's URLs.
+    const keys = (slideshow?.slides ?? []).map((s) => JSON.stringify([language.code, s]));
     const kept = shownSlides.length > 0 && shownSlides.every((key, i) => key === keys[i]);
     if (kept && keys.length === shownSlides.length) return;
     if (kept) {
-      $("slides").insertAdjacentHTML("beforeend", slideshow.slides.slice(shownSlides.length).map((s) => slideElement(s, page)).join(""));
+      $("slides").insertAdjacentHTML("beforeend", slideshow.slides.slice(shownSlides.length).map(slideElement).join(""));
     } else {
-      $("slides").innerHTML = slideshow ? slideshow.slides.map((s) => slideElement(s, page)).join("") : "";
+      $("slides").innerHTML = slideshow ? slideshow.slides.map(slideElement).join("") : "";
       slideIndex = 0;
       slideShownAt = Date.now();
       $("slides").children[0]?.classList.add("on");

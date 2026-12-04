@@ -3,7 +3,7 @@ import { png, pngSize, zip } from "./support/fake-ftps.ts";
 import { FakePrinter } from "./support/fake-printer.ts";
 import { STAND_IN_SITE, StandInDesignSite, standInUrl } from "./support/stand-in-design-site.ts";
 import { startTestApp, type TestApp } from "./support/test-app.ts";
-import { platePreview, slides } from "./support/scene.ts";
+import { isFetched, platePreview, qrSlide, slides } from "./support/scene.ts";
 
 const X1C = { name: "X1C", ip: "127.0.0.1", serial: "00M09A350100123", accessCode: "31415926" };
 // Stand-ins for PNG files; the app passes the bytes through unchanged.
@@ -56,8 +56,8 @@ describe("Plate preview fallback", () => {
 
     await app.attachDesignPage(id, "https://makerworld.com/en/models/1400373-seed-starter");
 
-    const state = await scene.waitFor((s) => !!s.designPage);
-    expect(slides(state)).toEqual([{ type: "qr" }, { type: "plate-preview", url: platePreview(state) }]);
+    const state = await scene.waitFor((s) => !!qrSlide(s));
+    expect(slides(state)).toEqual([expect.objectContaining({ type: "qr" }), { type: "plate-preview", url: platePreview(state) }]);
     expect(await image(platePreview(state))).toEqual({ status: 200, type: "image/png", body: PLATE_1_PNG });
   });
 
@@ -72,11 +72,11 @@ describe("Plate preview fallback", () => {
 
     await app.attachDesignPage(id, standInUrl(1400373));
 
-    const state = await scene.waitFor((s) => s.designPage?.status === "fetched");
+    const state = await scene.waitFor((s) => isFetched(s));
     expect(slides(state)!).toEqual([
       ...images.slice(0, 5).map((url) => ({ type: "image", url })),
       { type: "title", title: "Seed Starter", designer: "Meyui", site: STAND_IN_SITE },
-      { type: "qr" },
+      expect.objectContaining({ type: "qr" }),
       { type: "plate-preview", url: platePreview(state) },
     ]);
   });
@@ -91,7 +91,7 @@ describe("Plate preview fallback", () => {
     await scene.waitFor((s) => s.printJobName === "benchy");
 
     await app.attachDesignPage(id, standInUrl(1400373));
-    const fetched = await scene.waitFor((s) => s.designPage?.status === "fetched");
+    const fetched = await scene.waitFor((s) => isFetched(s));
     expect(slides(fetched)!.map((s: { type: string }) => s.type)).toEqual(["image", "title", "qr"]);
 
     release();
@@ -166,18 +166,19 @@ describe("Plate preview fallback", () => {
     printer.files.set("/cache/cube.gcode.3mf", zip({ "Metadata/plate_1.png": PLATE_2_PNG }));
     await printer.report({ gcode_state: "RUNNING", subtask_name: "benchy", mc_percent: 1 });
     await app.attachDesignPage(id, "https://example.org/benchy");
-    await scene.waitFor((s) => !!platePreview(s) && !!s.designPage);
+    await scene.waitFor((s) => !!platePreview(s) && !!qrSlide(s));
     await printer.report({ gcode_state: "FINISH", mc_percent: 100 });
     await scene.waitFor((s) => s.card === "done");
     await printer.report({ gcode_state: "RUNNING", subtask_name: "cube", mc_percent: 1 });
     await app.attachDesignPage(id, "https://example.org/cube");
-    const cube = await scene.waitFor((s) => s.printJobName === "cube" && !!platePreview(s) && s.designPage?.url === "https://example.org/cube");
+    const cube = await scene.waitFor((s) => s.printJobName === "cube" && !!platePreview(s) && qrSlide(s)?.url === "https://example.org/cube");
     expect((await image(platePreview(cube))).body).toEqual(PLATE_2_PNG);
 
     await printer.report({ gcode_state: "IDLE" });
 
     const idle = await scene.waitFor((s) => s.card === "idle");
-    expect(idle).toMatchObject({ printJobName: "benchy", designPage: { url: "https://example.org/benchy" } });
+    expect(idle.printJobName).toBe("benchy");
+    expect(qrSlide(idle)?.url).toBe("https://example.org/benchy");
     expect((await image(platePreview(idle))).body).toEqual(PLATE_1_PNG);
   });
 

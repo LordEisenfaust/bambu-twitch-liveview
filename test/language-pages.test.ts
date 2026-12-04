@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { STAND_IN_SITE, StandInDesignSite, standInUrl } from "./support/stand-in-design-site.ts";
 import { FakePrinter } from "./support/fake-printer.ts";
 import { startTestApp, type TestApp } from "./support/test-app.ts";
+import { isFetched } from "./support/scene.ts";
 
 const X1C = { name: "X1C", ip: "127.0.0.1", serial: "00M09A350100123", accessCode: "31415926" };
 const LANGUAGES = fileURLToPath(new URL("../src/pages/languages/", import.meta.url));
@@ -92,7 +93,7 @@ describe("The Language on the pages", () => {
     app = await startTestApp({ printerMqttPort: 1, extraDesignPageSources: [site.source] });
     const { id, sceneUrl } = await app.addPrinter(X1C);
     await app.attachDesignPage(id, standInUrl(1400373, "seed-starter"), "scene");
-    await app.sceneStates(id).waitFor((s) => s.designPage?.status === "fetched");
+    await app.sceneStates(id).waitFor((s) => isFetched(s));
     await app.setLanguage("de");
 
     const scene = await open(sceneUrl);

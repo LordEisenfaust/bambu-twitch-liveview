@@ -9,7 +9,7 @@ import type { Design } from "../src/design-page.ts";
 import type { DesignPageSource } from "../src/design-page-sources.ts";
 import { FakePrinter } from "./support/fake-printer.ts";
 import { startTestApp, type TestApp } from "./support/test-app.ts";
-import { platePreview, slides } from "./support/scene.ts";
+import { isFetched, platePreview, qrSlide, slides } from "./support/scene.ts";
 
 const X1C = { name: "X1C", ip: "127.0.0.1", serial: "00M09A350100123", accessCode: "31415926" };
 const VASE = "https://models.example/designs/42-spiral-vase?ref=home";
@@ -49,12 +49,13 @@ describe("Design Pages from any site", () => {
 
     await app.attachDesignPage(id, VASE);
 
-    const state = await scene.waitFor((s) => s.designPage?.status === "fetched");
-    expect(state.designPage).toMatchObject({ status: "fetched", url: VASE, shortUrl: "models.example/d/42" });
+    const state = await scene.waitFor((s) => isFetched(s));
+    expect(qrSlide(state)).toMatchObject({ url: VASE, onAirUrl: "models.example/d/42" });
+    expect(isFetched(state)).toBe(true);
     expect(slides(state)!).toEqual([
       { type: "image", url: "https://img.example/1.png" },
       { type: "title", title: "Spiral Vase", designer: "Ada", site: "Example Models" },
-      { type: "qr" },
+      expect.objectContaining({ type: "qr" }),
     ]);
   });
 
@@ -84,12 +85,13 @@ describe("Design Pages from any site", () => {
     app = await startTestApp({ printerMqttPort: printer.port, configDir });
 
     const idle = await app.sceneStates("x1c").waitFor((s) => s.card === "idle");
-    expect(idle.designPage).toMatchObject({ status: "fetched", url, shortUrl: "makerworld.com/models/1400373" });
+    expect(qrSlide(idle)).toMatchObject({ url, onAirUrl: "makerworld.com/models/1400373" });
+    expect(isFetched(idle)).toBe(true);
     // Saved before images were capped: it shows only the first 5.
     expect(slides(idle)!).toEqual([
       ...images.slice(0, 5).map((image) => ({ type: "image", url: image })),
       { type: "title", title: "Seed Starter", designer: "Meyui", site: "MakerWorld" },
-      { type: "qr" },
+      expect.objectContaining({ type: "qr" }),
     ]);
 
     // The next time the config file is written, the Design Page is saved in the new shape.

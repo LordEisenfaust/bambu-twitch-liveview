@@ -13,3 +13,13 @@ export function platePreview(state: any): string | null {
   if (panel.type === "slideshow") return panel.slides.find((slide: { type: string }) => slide.type === "plate-preview")?.url ?? null;
   return null;
 }
+
+/** The Slideshow's QR code slide, which every attached Design Page has; null without one. */
+export function qrSlide(state: any): { type: "qr"; url: string; onAirUrl: string; qrSvg: string } | null {
+  return slides(state)?.find((slide) => slide.type === "qr") ?? null;
+}
+
+/** True when the Slideshow shows a fetched Design Page: its title slide. */
+export function isFetched(state: any): boolean {
+  return !!slides(state)?.some((slide) => slide.type === "title");
+}

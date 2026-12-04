@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { FakePrinter } from "./support/fake-printer.ts";
 import { startTestApp, type EventStream, type TestApp } from "./support/test-app.ts";
+import { isFetched, qrSlide } from "./support/scene.ts";
 
 const X1C = { name: "X1C", ip: "127.0.0.1", serial: "00M09A350100123", accessCode: "31415926" };
 const BENCHY = "https://makerworld.com/en/models/123456?from=search#profileId-789";
@@ -39,9 +40,10 @@ describe("Design Page link and QR code", () => {
     const res = await app.attachDesignPage(id, BENCHY);
 
     expect(res.status).toBe(200);
-    const state = await scene.waitFor((s) => !!s.designPage);
-    expect(state.designPage).toMatchObject({ status: "link-only", url: BENCHY, shortUrl: BENCHY_ON_AIR });
-    expect(state.designPage.qrSvg).toMatch(/^<svg[\s\S]*<\/svg>$/);
+    const state = await scene.waitFor((s) => !!qrSlide(s));
+    expect(qrSlide(state)).toMatchObject({ url: BENCHY, onAirUrl: BENCHY_ON_AIR });
+    expect(isFetched(state)).toBe(false);
+    expect(qrSlide(state)!.qrSvg).toMatch(/^<svg[\s\S]*<\/svg>$/);
     const [control] = await app.listPrinters();
     expect(control!.designPage).toMatchObject({ url: BENCHY, shortUrl: BENCHY_SHORT });
   });
@@ -55,10 +57,10 @@ describe("Design Page link and QR code", () => {
     const [held] = await app.listPrinters();
     expect(held!.nextDesignPage).toMatchObject({ url: BENCHY, shortUrl: BENCHY_SHORT });
     expect(held!.designPage).toBeNull();
-    expect(scene.latest.designPage).toBeNull();
+    expect(qrSlide(scene.latest)).toBeNull();
 
     const printing = await startPrintJob(scene, "benchy");
-    expect(printing.designPage).toMatchObject({ url: BENCHY, shortUrl: BENCHY_ON_AIR });
+    expect(qrSlide(printing)).toMatchObject({ url: BENCHY, onAirUrl: BENCHY_ON_AIR });
     const [attached] = await app.listPrinters();
     expect(attached!.designPage).toMatchObject({ url: BENCHY });
     expect(attached!.nextDesignPage).toBeNull();
@@ -68,24 +70,24 @@ describe("Design Page link and QR code", () => {
     const { id, scene } = await onlineScene();
     await startPrintJob(scene, "benchy");
     await app.attachDesignPage(id, BENCHY);
-    await scene.waitFor((s) => !!s.designPage);
+    await scene.waitFor((s) => !!qrSlide(s));
     await printer.report({ gcode_state: "FINISH", mc_percent: 100 });
     await scene.waitFor((s) => s.card === "done");
 
     const next = await startPrintJob(scene, "calibration cube", 1);
 
-    expect(next.designPage).toBeNull();
+    expect(qrSlide(next)).toBeNull();
   });
 
   it("the Print Job name changing while printing starts a new Print Job and clears the Design Page", async () => {
     const { id, scene } = await onlineScene();
     await startPrintJob(scene, "benchy");
     await app.attachDesignPage(id, BENCHY);
-    await scene.waitFor((s) => !!s.designPage);
+    await scene.waitFor((s) => !!qrSlide(s));
 
     const next = await startPrintJob(scene, "calibration cube", 1);
 
-    expect(next.designPage).toBeNull();
+    expect(qrSlide(next)).toBeNull();
   });
 
   it("a stale Print Job name at PREPARE settling to the real one as the print starts is the same Print Job; the next Design Page stays", async () => {
@@ -95,12 +97,13 @@ describe("Design Page link and QR code", () => {
     await app.attachDesignPage(id, BENCHY);
 
     await printer.report({ gcode_state: "PREPARE", subtask_name: "old benchy", mc_percent: 0 });
-    await scene.waitFor((s) => s.card === null && s.designPage?.url === BENCHY);
+    await scene.waitFor((s) => s.card === null && qrSlide(s)?.url === BENCHY);
     await printer.report({ gcode_state: "PREPARE", subtask_name: "cube" });
     await printer.report({ gcode_state: "RUNNING", subtask_name: "cube", mc_percent: 1 });
 
     const running = await scene.waitFor((s) => s.progress?.percent === 1);
-    expect(running).toMatchObject({ printJobName: "cube", designPage: { url: BENCHY } });
+    expect(running.printJobName).toBe("cube");
+    expect(qrSlide(running)?.url).toBe(BENCHY);
   });
 
   it("a stale name settling in the same report that switches PREPARE to RUNNING is the same Print Job", async () => {
@@ -109,12 +112,13 @@ describe("Design Page link and QR code", () => {
     await scene.waitFor((s) => s.card === "idle");
     await app.attachDesignPage(id, BENCHY);
     await printer.report({ gcode_state: "PREPARE", mc_percent: 0 });
-    await scene.waitFor((s) => s.card === null && s.designPage?.url === BENCHY);
+    await scene.waitFor((s) => s.card === null && qrSlide(s)?.url === BENCHY);
 
     await printer.report({ gcode_state: "RUNNING", subtask_name: "cube", mc_percent: 1 });
 
     const running = await scene.waitFor((s) => s.progress?.percent === 1);
-    expect(running).toMatchObject({ printJobName: "cube", designPage: { url: BENCHY } });
+    expect(running.printJobName).toBe("cube");
+    expect(qrSlide(running)?.url).toBe(BENCHY);
   });
 
   it("a new Print Job takes the Design Page pasted as next instead of keeping the previous one", async () => {
@@ -127,22 +131,22 @@ describe("Design Page link and QR code", () => {
     await app.attachDesignPage(id, "https://www.printables.com/model/3161-cube/");
     const next = await startPrintJob(scene, "cube");
 
-    expect(next.designPage).toMatchObject({ url: "https://www.printables.com/model/3161-cube/", shortUrl: "printables.com/model/3161-cube" });
+    expect(qrSlide(next)).toMatchObject({ url: "https://www.printables.com/model/3161-cube/", onAirUrl: "printables.com/model/3161-cube" });
   });
 
   it("replacing and removing the Design Page mid-print updates the Scene live", async () => {
     const { id, scene } = await onlineScene();
     await startPrintJob(scene, "benchy");
     await app.attachDesignPage(id, "https://makerworld.com/en/models/1");
-    const wrong = await scene.waitFor((s) => !!s.designPage);
+    const wrong = await scene.waitFor((s) => !!qrSlide(s));
 
     await app.attachDesignPage(id, BENCHY);
-    const replaced = await scene.waitForNext((s) => s.designPage?.url === BENCHY);
-    expect(replaced.designPage.qrSvg).not.toBe(wrong.designPage.qrSvg);
+    const replaced = await scene.waitForNext((s) => qrSlide(s)?.url === BENCHY);
+    expect(qrSlide(replaced)!.qrSvg).not.toBe(qrSlide(wrong)!.qrSvg);
 
     const res = await app.removeDesignPage(id);
     expect(res.status).toBe(200);
-    await scene.waitForNext((s) => s.designPage === null);
+    await scene.waitForNext((s) => qrSlide(s) === null);
     const [control] = await app.listPrinters();
     expect(control!.designPage).toBeNull();
   });
@@ -152,18 +156,18 @@ describe("Design Page link and QR code", () => {
     await startPrintJob(scene, "benchy");
     await app.attachDesignPage(id, BENCHY);
     await printer.report({ gcode_state: "FINISH", mc_percent: 100 });
-    await scene.waitFor((s) => s.card === "done" && !!s.designPage);
+    await scene.waitFor((s) => s.card === "done" && !!qrSlide(s));
 
     expect((await app.removeDesignPage(id)).status).toBe(200);
 
-    const done = await scene.waitForNext((s) => s.designPage === null);
+    const done = await scene.waitForNext((s) => qrSlide(s) === null);
     expect(done.card).toBe("done");
     expect(done.lastFinishedPrintJob.designPage).toBeNull();
     expect((await app.listPrinters())[0]!.designPage).toBeNull();
     await app.stop();
     app = await startTestApp({ printerMqttPort: printer.port, configDir: app.configDir });
     const restarted = await app.sceneStates(id).waitFor((s) => s.card === "idle");
-    expect(restarted.designPage).toBeNull();
+    expect(qrSlide(restarted)).toBeNull();
   });
 
   it("replacing the Design Page the Scene shows on Printer idle fixes the last finished Print Job's link", async () => {
@@ -173,11 +177,11 @@ describe("Design Page link and QR code", () => {
     await printer.report({ gcode_state: "FINISH", mc_percent: 100 });
     await scene.waitFor((s) => s.card === "done");
     app.clock.advance(120_000);
-    await scene.waitFor((s) => s.card === "idle" && !!s.designPage);
+    await scene.waitFor((s) => s.card === "idle" && !!qrSlide(s));
 
     expect((await app.attachDesignPage(id, BENCHY, "scene")).status).toBe(200);
 
-    const idle = await scene.waitForNext((s) => s.designPage?.url === BENCHY);
+    const idle = await scene.waitForNext((s) => qrSlide(s)?.url === BENCHY);
     expect(idle.lastFinishedPrintJob.designPage).toEqual({ status: "link-only", url: BENCHY });
     const [control] = await app.listPrinters();
     expect(control).toMatchObject({ designPage: { url: BENCHY }, nextDesignPage: null });
@@ -195,7 +199,7 @@ describe("Design Page link and QR code", () => {
     expect((await app.listPrinters())[0]).toMatchObject({ designPage: { url: BENCHY }, nextDesignPage: null });
     await app.removeDesignPage(id);
     expect((await app.listPrinters())[0]).toMatchObject({ designPage: null, nextDesignPage: null });
-    await scene.waitFor((s) => s.designPage === null);
+    await scene.waitFor((s) => qrSlide(s) === null);
   });
 
   it("the Scene's and the next Print Job's Design Pages can be removed separately", async () => {
@@ -208,7 +212,7 @@ describe("Design Page link and QR code", () => {
 
     await app.removeDesignPage(id, "scene");
 
-    await scene.waitFor((s) => s.designPage === null);
+    await scene.waitFor((s) => qrSlide(s) === null);
     expect((await app.listPrinters())[0]).toMatchObject({ designPage: null, nextDesignPage: { url: "https://example.org/next" } });
   });
 
@@ -221,7 +225,7 @@ describe("Design Page link and QR code", () => {
     await app.removeDesignPage(id);
     const next = await startPrintJob(scene, "benchy");
 
-    expect(next.designPage).toBeNull();
+    expect(qrSlide(next)).toBeNull();
   });
 
   it.each([
@@ -235,9 +239,10 @@ describe("Design Page link and QR code", () => {
 
     await app.attachDesignPage(id, url);
 
-    const state = await scene.waitFor((s) => !!s.designPage);
-    expect(state.designPage).toMatchObject({ status: "link-only", url, shortUrl: short });
-    expect(state.designPage.qrSvg).toMatch(/^<svg/);
+    const state = await scene.waitFor((s) => !!qrSlide(s));
+    expect(qrSlide(state)).toMatchObject({ url, onAirUrl: short });
+    expect(isFetched(state)).toBe(false);
+    expect(qrSlide(state)!.qrSvg).toMatch(/^<svg/);
   });
 
   it.each(["", "not a url", "ftp://example.org/x", "javascript:alert(1)"])("pasting %j is refused", async (url) => {
@@ -247,7 +252,7 @@ describe("Design Page link and QR code", () => {
     const res = await app.attachDesignPage(id, url);
 
     expect(res.status).toBe(400);
-    expect(scene.latest.designPage).toBeNull();
+    expect(qrSlide(scene.latest)).toBeNull();
   });
 
   it("pasting for an unknown Printer is 404", async () => {
@@ -263,8 +268,8 @@ describe("Design Page link and QR code", () => {
 
     await app.attachDesignPage(id, BENCHY);
 
-    const state = await scene.waitFor((s) => !!s.designPage);
-    expect(state.middlePanel).toEqual({ type: "slideshow", slides: [{ type: "qr" }] });
+    const state = await scene.waitFor((s) => !!qrSlide(s));
+    expect(state.middlePanel).toEqual({ type: "slideshow", slides: [expect.objectContaining({ type: "qr" })] });
     expect(state.printJobName).toBe("benchy");
   });
 
@@ -275,16 +280,16 @@ describe("Design Page link and QR code", () => {
     await printer.report({ gcode_state: "FINISH", mc_percent: 100 });
 
     const done = await scene.waitFor((s) => s.card === "done");
-    expect(done.designPage).toMatchObject({ url: BENCHY, shortUrl: BENCHY_ON_AIR });
+    expect(qrSlide(done)).toMatchObject({ url: BENCHY, onAirUrl: BENCHY_ON_AIR });
     expect(done.lastFinishedPrintJob.designPage).toEqual({ status: "link-only", url: BENCHY });
     app.clock.advance(120_000);
     const idle = await scene.waitFor((s) => s.card === "idle");
-    expect(idle.designPage).toMatchObject({ url: BENCHY });
+    expect(qrSlide(idle)).toMatchObject({ url: BENCHY });
     await app.stop();
 
     app = await startTestApp({ printerMqttPort: printer.port, configDir: app.configDir });
     const restarted = await app.sceneStates(id).waitFor((s) => s.card === "idle");
-    expect(restarted.designPage).toMatchObject({ url: BENCHY, shortUrl: BENCHY_ON_AIR });
+    expect(qrSlide(restarted)).toMatchObject({ url: BENCHY, onAirUrl: BENCHY_ON_AIR });
     expect(restarted.lastFinishedPrintJob).toMatchObject({ name: "benchy", designPage: { url: BENCHY } });
   });
 
@@ -303,19 +308,19 @@ describe("Design Page link and QR code", () => {
 
       await app.attachDesignPage(a.id, BENCHY);
       await app.attachDesignPage(b.id, "https://www.printables.com/model/1-vase");
-      await sceneA.waitFor((s) => s.designPage?.url === BENCHY);
-      await sceneB.waitFor((s) => s.designPage?.url === "https://www.printables.com/model/1-vase");
-      expect(sceneA.events.every((s) => s.designPage?.url !== "https://www.printables.com/model/1-vase")).toBe(true);
+      await sceneA.waitFor((s) => qrSlide(s)?.url === BENCHY);
+      await sceneB.waitFor((s) => qrSlide(s)?.url === "https://www.printables.com/model/1-vase");
+      expect(sceneA.events.every((s) => qrSlide(s)?.url !== "https://www.printables.com/model/1-vase")).toBe(true);
 
       // A new Print Job on one Printer leaves the other's Design Page alone.
       await second.report({ gcode_state: "RUNNING", subtask_name: "lamp", mc_percent: 1 });
-      expect((await sceneB.waitFor((s) => s.printJobName === "lamp")).designPage).toBeNull();
+      expect(qrSlide(await sceneB.waitFor((s) => s.printJobName === "lamp"))).toBeNull();
       await printer.report({ mc_percent: 50 });
-      expect((await sceneA.waitFor((s) => s.progress?.percent === 50)).designPage).toMatchObject({ url: BENCHY });
+      expect(qrSlide(await sceneA.waitFor((s) => s.progress?.percent === 50))).toMatchObject({ url: BENCHY });
 
       // Removing one Printer's Design Page leaves the other's.
       await app.removeDesignPage(a.id);
-      await sceneA.waitForNext((s) => s.designPage === null);
+      await sceneA.waitForNext((s) => qrSlide(s) === null);
       const [listedA, listedB] = await app.listPrinters();
       expect(listedA!.designPage).toBeNull();
       expect(listedB!.designPage).toBeNull();
@@ -343,7 +348,7 @@ describe("Design Page link and QR code", () => {
     const [readded] = await app.listPrinters();
     expect(readded).toMatchObject({ designPage: null, nextDesignPage: null });
     const next = await startPrintJob(app.sceneStates(id), "cube");
-    expect(next.designPage).toBeNull();
+    expect(qrSlide(next)).toBeNull();
   });
 
   it("Printer idle after a cancelled Print Job shows the last finished Print Job's Design Page, not the cancelled one's", async () => {
@@ -354,11 +359,11 @@ describe("Design Page link and QR code", () => {
     await scene.waitFor((s) => s.card === "done");
     await startPrintJob(scene, "cube");
     await app.attachDesignPage(id, "https://example.org/cube");
-    await scene.waitFor((s) => s.designPage?.url === "https://example.org/cube");
+    await scene.waitFor((s) => qrSlide(s)?.url === "https://example.org/cube");
 
     await printer.report({ gcode_state: "IDLE" });
 
     const idle = await scene.waitFor((s) => s.card === "idle");
-    expect(idle.designPage).toMatchObject({ url: BENCHY });
+    expect(qrSlide(idle)).toMatchObject({ url: BENCHY });
   });
 });
