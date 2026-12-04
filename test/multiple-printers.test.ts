@@ -5,7 +5,7 @@ import { FakePrinter } from "./support/fake-printer.ts";
 import { StandInDesignSite, standInUrl } from "./support/stand-in-design-site.ts";
 import { FAKE_GO2RTC, Go2rtcLog } from "./support/go2rtc-log.ts";
 import { startTestApp, type TestApp } from "./support/test-app.ts";
-import { platePreview, slides } from "./support/scene.ts";
+import { platePreview, qrSlide, slides } from "./support/scene.ts";
 
 const X1C = { name: "X1C", ip: "127.0.0.1", serial: "00M09A350100123", accessCode: "31415926" };
 
@@ -142,7 +142,7 @@ describe("Managing multiple Printers", () => {
     await scene.waitFor((s) => s.printJobName === "benchy");
     await app.attachDesignPage(id, "https://example.org/benchy");
     await printer.report({ gcode_state: "FINISH", mc_percent: 100 });
-    await scene.waitFor((s) => s.card === "done" && s.designPage?.url === "https://example.org/benchy");
+    await scene.waitFor((s) => s.card === "done" && qrSlide(s)?.url === "https://example.org/benchy");
     await app.attachDesignPage(id, "https://example.org/cube", "next");
 
     expect(await app.editPrinter(id, { ...X1C, name: "X1C renamed" })).toBe(200);
@@ -152,9 +152,9 @@ describe("Managing multiple Printers", () => {
     expect(edited).toMatchObject({
       card: "done",
       printJobName: "benchy",
-      designPage: { url: "https://example.org/benchy" },
       lastFinishedPrintJob: { name: "benchy" },
     });
+    expect(qrSlide(edited)?.url).toBe("https://example.org/benchy");
     expect(await app.listPrinters()).toEqual([
       expect.objectContaining({
         name: "X1C renamed",

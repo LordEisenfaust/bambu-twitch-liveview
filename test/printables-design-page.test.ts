@@ -6,7 +6,7 @@ import { PrintablesSource } from "../src/printables.ts";
 import { FakePrinter } from "./support/fake-printer.ts";
 import { BENCHY, StandInPrintables } from "./support/stand-in-printables.ts";
 import { startTestApp, type TestApp } from "./support/test-app.ts";
-import { platePreview, slides } from "./support/scene.ts";
+import { isFetched, platePreview, qrSlide, slides } from "./support/scene.ts";
 
 const X1C = { name: "X1C", ip: "127.0.0.1", serial: "00M09A350100123", accessCode: "31415926" };
 const BENCHY_PAGE = "https://www.printables.com/model/3161-3d-benchy";
@@ -40,13 +40,14 @@ describe("Printables Design Pages", () => {
 
     await app.attachDesignPage(id, BENCHY_PAGE);
 
-    const state = await scene.waitFor((s) => s.designPage?.status === "fetched");
-    expect(state.designPage).toMatchObject({ status: "fetched", url: BENCHY_PAGE, shortUrl: "printables.com/model/3161" });
+    const state = await scene.waitFor((s) => isFetched(s));
+    expect(qrSlide(state)).toMatchObject({ url: BENCHY_PAGE, onAirUrl: "printables.com/model/3161" });
+    expect(isFetched(state)).toBe(true);
     expect(slides(state)!).toEqual([
       { type: "image", url: `${printables.mediaUrl}media/prints/3161/images/20206_70fde6a0/benchy.jpg` },
       { type: "image", url: `${printables.mediaUrl}media/prints/3161/images/20205_d6fc9f43/benchy-02.jpg` },
       { type: "title", title: "3D BENCHY", designer: "Prusa Research", site: "Printables" },
-      { type: "qr" },
+      expect.objectContaining({ type: "qr" }),
     ]);
   });
 
@@ -57,13 +58,14 @@ describe("Printables Design Pages", () => {
 
     const failed = await app.controlStates().waitFor((c) => (c.printers[0]!.designPage as any)?.fetch === "failed");
     expect((failed.printers[0]!.designPage as any).error).toEqual({ code: "error.designPageDesignNotFound", params: { site: "Printables" } });
-    expect(scene.latest.designPage).toMatchObject({ status: "link-only", url: BENCHY_PAGE, shortUrl: "printables.com/model/3161" });
+    expect(qrSlide(scene.latest)).toMatchObject({ url: BENCHY_PAGE, onAirUrl: "printables.com/model/3161" });
+    expect(isFetched(scene.latest)).toBe(false);
 
     printables.serve(3161, BENCHY);
     expect((await app.retryDesignPage(id)).status).toBe(200);
 
-    const fetched = await scene.waitFor((s) => s.designPage?.status === "fetched");
-    expect(fetched.designPage.url).toBe(BENCHY_PAGE);
+    const fetched = await scene.waitFor((s) => isFetched(s));
+    expect(qrSlide(fetched)!.url).toBe(BENCHY_PAGE);
     expect(printables.requests).toEqual(["3161", "3161"]);
   });
 });
