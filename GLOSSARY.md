@@ -44,6 +44,10 @@ _Avoid_: Printer model, model
 One run of a print on a Printer, from start to finish, failure or cancellation.
 _Avoid_: Print, task, job
 
+**Shown Print Job**:
+The Print Job a Printer's Scene shows: the current one, or on the Done! and Printer idle cards the last finished one; its name, Design Page and Plate preview always come from this one Print Job, never a mix.
+_Avoid_: Displayed job, active job
+
 **AMS**:
 A unit attached to a Printer that holds up to four Spools and feeds the chosen one to the Printer; a Printer can have several, named A, B, C and D.
 _Avoid_: Feeder, filament system
