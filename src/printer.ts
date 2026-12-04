@@ -7,10 +7,10 @@ import { fetchedDesignPage, shortUrl, type DesignPage } from "./design-page.ts";
 import { DesignPageSources, type DesignPageSource } from "./design-page-sources.ts";
 import { message, MessageError, type Message } from "./message.ts";
 import { platePreviewReader, type PlatePreviewReader } from "./plate-preview.ts";
-import { PrinterConnection, type Connection, type PrinterStatus } from "./printer-connection.ts";
+import { PrinterConnection, type Connection } from "./printer-connection.ts";
 import type { PrinterConfig, PrinterStore } from "./printer-store.ts";
-import { printJobName, printJobState, type PrintJobState } from "./print-job-state.ts";
-import { PrintJobTracker, type DesignPageTarget, type FinishedPrintJob } from "./print-jobs.ts";
+import { printJobState, type PrintJobState } from "./print-job-state.ts";
+import { PrintJobTracker, type DesignPageTarget, type FinishedPrintJob, type PlatePreview } from "./print-jobs.ts";
 import { progressOf, sceneState, type Progress, type SceneState, type ShownPrintJob } from "./scene-state.ts";
 
 export interface PrintersOptions {
@@ -77,21 +77,12 @@ interface HeldDesignPage {
   fetch: { status: "fetching" } | { status: "failed"; error: Message } | null;
 }
 
-interface PlatePreview {
-  /** Counts the Printer's reads; makes each preview's URL distinct. */
-  number: number;
-  png: Buffer | null;
-}
-
 export class Printer {
   private current: PrinterConfig;
   private readonly shared: SharedByPrinters;
   private readonly onChange: () => void;
   private connection: PrinterConnection;
   private readonly printJobs: PrintJobTracker<HeldDesignPage>;
-  private previewReads = 0;
-  private currentPreview: PlatePreview | null = null;
-  private lastFinishedPreview: PlatePreview | null = null;
   private closed = false;
 
   /** `onChange` is called whenever the Printer's Scene state or Control Page row may have changed. */
@@ -107,10 +98,8 @@ export class Printer {
       // Files written before Design Pages existed have none.
       lastFinished: restored && { ...restored, designPage: restored.designPage ? this.restore(restored.designPage) : null },
       onLastFinishedChange: (printJob) => this.persist(printJob),
-      onStarted: (status) => this.readPlatePreview(status),
-      onFinished: () => {
-        this.lastFinishedPreview = this.currentPreview;
-      },
+      // Reads with the Printer's settings at the time, so an edited Printer's address is used.
+      readPlatePreview: (status) => shared.platePreviews.read(this.current, status),
       onChange: () => this.changed(),
     });
     this.connection = this.connect(settings);
@@ -127,7 +116,7 @@ export class Printer {
 
   /** The Design Page the Scene shows, e.g. for a chat command to post its link. */
   get designPage(): DesignPage | null {
-    return this.shownPrintJob().designPage?.page ?? null;
+    return this.printJobs.shown.designPage?.page ?? null;
   }
 
   /** Takes edited settings: reconnects, keeping the Print Job tracking, plate previews and Design Pages. */
@@ -152,6 +141,7 @@ export class Printer {
 
   controlRow(): PrinterRow {
     const live = this.connection.current;
+    const shown = this.printJobs.shown;
     const { id, name, ip, serial } = this.current;
     return {
       id,
@@ -161,16 +151,16 @@ export class Printer {
       connection: live.connection,
       error: live.error,
       printJobState: printJobState(live.status),
-      printJobName: this.shownPrintJob().name,
+      printJobName: shown.name,
       progress: progressOf(live, this.shared.options.clock),
-      designPage: controlView(this.shownPrintJob().designPage),
+      designPage: controlView(shown.designPage),
       nextDesignPage: controlView(this.printJobs.nextDesignPage),
     };
   }
 
   /** The PNG behind a plate preview URL's number; null if the Printer has no such preview (any more). */
   platePreviewPng(number: number): Buffer | null {
-    return [this.currentPreview, this.lastFinishedPreview].find((p) => p?.number === number)?.png ?? null;
+    return this.printJobs.platePreviewPng(number);
   }
 
   /**
@@ -191,7 +181,7 @@ export class Printer {
 
   /** Fetches the failed Design Pages again, the Scene's and the next Print Job's; false if none failed. */
   retryDesignPages(): boolean {
-    const failed = [this.shownPrintJob().designPage, this.printJobs.nextDesignPage].filter((held) => held?.fetch?.status === "failed");
+    const failed = [this.printJobs.shown.designPage, this.printJobs.nextDesignPage].filter((held) => held?.fetch?.status === "failed");
     for (const held of failed) this.fetch(held!);
     if (failed.length > 0) this.changed();
     return failed.length > 0;
@@ -204,22 +194,9 @@ export class Printer {
     await this.connection.close();
   }
 
-  /**
-   * The Print Job the Scene shows: on Done! and Printer idle the last finished
-   * one, else the current one. Its name, Design Page and plate preview come
-   * from this one choice, never a mix.
-   */
-  private shownPrintJob(): { name: string | null; designPage: HeldDesignPage | null; platePreview: PlatePreview | null } {
-    if (this.printJobs.showingLastFinished) {
-      const lastFinished = this.printJobs.lastFinished;
-      return { name: lastFinished?.name ?? null, designPage: lastFinished?.designPage ?? null, platePreview: this.lastFinishedPreview };
-    }
-    return { name: printJobName(this.connection.current.status), designPage: this.printJobs.currentDesignPage, platePreview: this.currentPreview };
-  }
-
-  /** The shown Print Job as the Scene state takes it. */
+  /** The Shown Print Job as the Scene state takes it. */
   private shown(): ShownPrintJob {
-    const { name, designPage, platePreview } = this.shownPrintJob();
+    const { name, designPage, platePreview } = this.printJobs.shown;
     return {
       name,
       designPage: designPage && { page: designPage.page, ...this.shared.designPageSources.siteOf(designPage.page.url) },
@@ -273,19 +250,6 @@ export class Printer {
       .then(() => {
         if (!this.closed) this.printJobs.changed(held);
       });
-  }
-
-  /** A Print Job started (or its name settled): drops the current preview and reads this one's, once. */
-  private readPlatePreview(status: PrinterStatus): void {
-    const preview: PlatePreview = { number: ++this.previewReads, png: null };
-    this.currentPreview = preview;
-    void this.shared.platePreviews.read(this.current, status).then((png) => {
-      // A newer read or a closed Printer makes this read stale.
-      if (!png || this.closed) return;
-      if (this.currentPreview !== preview && this.lastFinishedPreview !== preview) return;
-      preview.png = png;
-      this.changed();
-    });
   }
 
   private previewUrl(preview: PlatePreview | null): string | null {
